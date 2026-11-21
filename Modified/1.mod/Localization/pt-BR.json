@@ -230,7 +230,7 @@
         "MoonBroochSummon": "Invoca Sailor Moon\nConsumível; apenas um jogador\nFeito com 3 Estrelas Cadentes e 2 Brilhos da Lua na Bigorna",
         "WizardChallenge": "Invoca Dumbledore para um duelo amistoso\nConsumível; apenas um jogador",
         "WeatherChart": "Invoca Nami\nApenas para um jogador",
-        "MonkeyKingStaff": "[Stick] Monkey King staff — single-player test\nTap Interact to change Clone, Size or Element.\nClone: two copies appear on entry; hold Interact to add more, up to five. Wide swing recalls them.\nSize: wide swing shrinks, heavy swing enlarges. Switch freely for 30s, then a 10s cooldown.\nElement: hold Interact to select Water, Wind, Ice or Cloud. Wide swing activates it.\nClone rendering and controls need device testing; player body size is not implemented.",
+        "MonkeyKingStaff": "[Bastão] O pilar metamórfico do Rei Macaco\nToque em Interagir para alternar entre os modos Clone, Tamanho e Elemento.\nClone: clones terrestres lutam com seu combo de 3 golpes; segure Interagir para invocar até 5. Golpe amplo reagrupa para um corte sincronizado; golpe forte flanqueia ou salta.\nTamanho: encolhe para combos rápidos e se alonga em um Pilar Titã gigante nos golpes amplos e fortes com ondas de choque douradas.\nElemento: segure Interagir para alternar entre Água, Vento, Gelo ou Nuvem.\n  Água: reúne partículas de água em brocas triangulares giratórias disparadas em alta velocidade.\n  Vento: golpe amplo dispara um Corte Vendaval; segure o giro para carregar um Ciclone no golpe forte.\n  Gelo: golpe amplo dispara Lanças Gélidas; golpe forte ergue uma linha de Espinhos Glaciais.\n  Nuvem: voe na Nuvem Voadora Dourada, lance Rajadas Nimbus no golpe amplo e invoque Raios no golpe forte.",
         "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs"
     },
     "ProjectileName": {
@@ -576,7 +576,10 @@
             "Theme_auto": "Estação: auto",
             "Theme_normal": "Normal",
             "Theme_halloween": "Halloween",
-            "Theme_christmas": "Natal"
+            "Theme_christmas": "Natal",
+            "SummonInfo": "Invocação de chefe",
+            "KindSummon": "invocação de chefe",
+            "SubtitleSummons": "Itens de invocação de chefes - toque em um para ver qual chefe ele chama e como criá-lo"
         },
         "Category": {
             "PreHMCrafted": "Pré-Hardmode",
@@ -585,7 +588,8 @@
             "HMSpecial": "Hardmode especial",
             "Gear": "Equipamento de bastão",
             "GearCombos": "Combinações de equipamento",
-            "Legendary": "Lendários"
+            "Legendary": "Lendários",
+            "BossSummons": "Invocações de chefes"
         },
         "How": {
             "WoodenStick": "16 de Madeira numa Bancada de Trabalho",
@@ -696,7 +700,13 @@
             "MoonStick": "Derrubado por Sailor Moon",
             "ElderWandStick": "Dumbledore deixa ao ser derrotado",
             "ClimaTactStick": "Obtido garantidamente de Nami - One Piece",
-            "PowerPoleStick": "Recompensa garantida de Goku criança. Fabrique uma Esfera do Dragão de Quatro Estrelas na Bigorna de Mithril para invocá-lo no Modo Difícil."
+            "PowerPoleStick": "Recompensa garantida de Goku criança. Fabrique uma Esfera do Dragão de Quatro Estrelas na Bigorna de Mithril para invocá-lo no Modo Difícil.",
+            "MonkeyKingStaff": "Atualmente inobtível (planejado para uma atualização futura).",
+            "HakureiGohei": "Atualmente inobtível (planejado para uma atualização futura).",
+            "MoonBroochSummon": "Crie em uma Bigorna de Ferro / Chumbo com 3 Estrelas Cadentes e 2 Brilhos da Lua. Invoca Sailor Moon (Pré-Hardmode).",
+            "WizardChallenge": "Crie em uma Bigorna de Ferro / Chumbo com 1 Livro e 10 Estrelas Cadentes. Invoca Dumbledore (Pré-Hardmode).",
+            "WeatherChart": "Crie em uma Bigorna de Mithril / Oricalco com 10 Nuvens de Chuva e 5 Almas do Voo. Invoca Nami (Hardmode).",
+            "FourStarSummon": "Crie em uma Bigorna de Mithril / Oricalco com 3 Estrelas Cadentes, 5 Almas da Luz e 5 Almas da Noite. Invoca Goku criança (Hardmode)."
         }
     },
     "SailorMoonIntro": {

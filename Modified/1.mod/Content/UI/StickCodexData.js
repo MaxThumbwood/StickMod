@@ -95,7 +95,14 @@ export const CODEX_CATEGORIES = [
         ["ElderWandStick", "Dropped by Dumbledore - Harry Potter"],
         ["ClimaTactStick", "Guaranteed drop from Nami - One Piece"],
         ["PowerPoleStick", "Guaranteed drop from Kid Goku. Craft a Four-Star Dragon Ball at a Mythril Anvil to summon him in Hardmode."],
-        ["MonkeyKingStaff", "PROTOTYPE: craft at a Mythril Anvil from 18 Hallowed Bars and 8 Souls of Might. Recipe and art are temporary."],
+        ["MonkeyKingStaff", "Currently unobtainable (planned for a future update)."],
+        ["HakureiGohei", "Currently unobtainable (planned for a future update)."],
+    ] },
+    { key: 'BossSummons', title: 'Boss summons', stage: 'boss', kind: 'summon', items: [
+        ["MoonBroochSummon", "Craft at an Iron / Lead Anvil from 3 Fallen Stars and 2 Moonglow. Summons Sailor Moon (Pre-Hardmode)."],
+        ["WizardChallenge", "Craft at an Iron / Lead Anvil from 1 Book and 10 Fallen Stars. Summons Dumbledore (Pre-Hardmode)."],
+        ["WeatherChart", "Craft at a Mythril / Orichalcum Anvil from 10 Rain Clouds and 5 Souls of Flight. Summons Nami (Hardmode)."],
+        ["FourStarSummon", "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode)."],
     ] },
     { key: 'Gear', title: 'Stick gear', stage: 'gear', kind: 'gear', items: [
         ["SapGrip", "Sold by the Stickwright from the start."],

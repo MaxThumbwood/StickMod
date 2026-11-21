@@ -230,7 +230,7 @@
         "MoonBroochSummon": "Invoca a Sailor Moon\nConsumible; solo un jugador\nSe fabrica con 3 estrellas caídas y 2 luzlunas en un yunque",
         "WizardChallenge": "Invoca a Dumbledore para un duelo amistoso\nConsumible; solo un jugador",
         "WeatherChart": "Invoca a Nami\nSolo para un jugador",
-        "MonkeyKingStaff": "[Stick] Monkey King staff — single-player test\nTap Interact to change Clone, Size or Element.\nClone: two copies appear on entry; hold Interact to add more, up to five. Wide swing recalls them.\nSize: wide swing shrinks, heavy swing enlarges. Switch freely for 30s, then a 10s cooldown.\nElement: hold Interact to select Water, Wind, Ice or Cloud. Wide swing activates it.\nClone rendering and controls need device testing; player body size is not implemented.",
+        "MonkeyKingStaff": "[Palo] El báculo cambiante del Rey Mono\nToca Interactuar para cambiar entre los modos Clon, Tamaño y Elemento.\nClon: clones terrestres luchan con tu combo de 3 golpes; mantén Interactuar para invocar hasta 5. El golpe amplio los reagrupa en un tajo sincronizado; el golpe pesado flanquea o salta.\nTamaño: se encoge para combos rápidos y se alarga hasta convertirse en un Pilar Titán gigante en golpes amplios y pesados con ondas de choque doradas.\nElemento: mantén Interactuar para alternar entre Agua, Viento, Hielo o Nube.\n  Agua: reúne partículas de agua en taladros triangulares giratorios que salen disparados a gran velocidad.\n  Viento: el golpe amplio lanza un Tajo Vendaval; mantén el giro para cargar un Ciclón Vendaval en el golpe pesado.\n  Hielo: el golpe amplio dispara Lanzas de Escarcha; el golpe pesado hace brotar Picos Glaciales.\n  Nube: monta la Nube Voladora Dorada, lanza Ráfagas Nimbus con el golpe amplio e invoca Rayos con el golpe pesado.",
         "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs"
     },
     "ProjectileName": {
@@ -576,7 +576,10 @@
             "Theme_auto": "Temporada: auto",
             "Theme_normal": "Normal",
             "Theme_halloween": "Halloween",
-            "Theme_christmas": "Navidad"
+            "Theme_christmas": "Navidad",
+            "SummonInfo": "Invocador de jefe",
+            "KindSummon": "invocador de jefe",
+            "SubtitleSummons": "Objetos para invocar jefes: toca uno para ver qué jefe invoca y cómo fabricarlo"
         },
         "Category": {
             "PreHMCrafted": "Prehardmode",
@@ -585,7 +588,8 @@
             "HMSpecial": "Hardmode especial",
             "Gear": "Equipo para palos",
             "GearCombos": "Combinaciones de equipo",
-            "Legendary": "Legendarios"
+            "Legendary": "Legendarios",
+            "BossSummons": "Invocadores de jefes"
         },
         "How": {
             "WoodenStick": "16 de madera en un banco de trabajo",
@@ -696,7 +700,13 @@
             "MoonStick": "Lo suelta Sailor Moon",
             "ElderWandStick": "Lo suelta Dumbledore",
             "ClimaTactStick": "Botín garantizado de Nami - One Piece",
-            "PowerPoleStick": "Objeto garantizado de Goku niño. Fabrica una Bola de Dragón de Cuatro Estrellas en un yunque de mithril para invocarlo en modo difícil."
+            "PowerPoleStick": "Objeto garantizado de Goku niño. Fabrica una Bola de Dragón de Cuatro Estrellas en un yunque de mithril para invocarlo en modo difícil.",
+            "MonkeyKingStaff": "Actualmente no se puede obtener (previsto para una futura actualización).",
+            "HakureiGohei": "Actualmente no se puede obtener (previsto para una futura actualización).",
+            "MoonBroochSummon": "Fabrícalo en un yunque de hierro / plomo con 3 estrellas caídas y 2 luzlunas. Invoca a Sailor Moon (Prehardmode).",
+            "WizardChallenge": "Fabrícalo en un yunque de hierro / plomo con 1 libro y 10 estrellas caídas. Invoca a Dumbledore (Prehardmode).",
+            "WeatherChart": "Fabrícalo en un yunque de mithril / oricalco con 10 nubes de lluvia y 5 almas de vuelo. Invoca a Nami (Hardmode).",
+            "FourStarSummon": "Fabrícalo en un yunque de mithril / oricalco con 3 estrellas caídas, 5 almas de luz y 5 almas de la noche. Invoca a Goku niño (Hardmode)."
         }
     },
     "SailorMoonIntro": {
