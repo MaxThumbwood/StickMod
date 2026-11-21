@@ -1,102 +1,175 @@
-import { surgeBegin, surgeDraw } from './BossSurge.js';
+import {
+    surgeBegin, surgeTick, surgeDraw,
+    bossAnimInit, bossAnimStep, bossImpulse, bossOnHit,
+    bossDrawSprite, bossCameraShake, bossDustBurst
+} from './BossSurge.js';
 import { Terraria, Modules } from './../../../TL/ModImports.js';
 import { ModNPC } from './../../../TL/ModNPC.js';
 import { ModItem } from './../../../TL/ModItem.js';
 import { ModProjectile } from './../../../TL/ModProjectile.js';
-import { drawFX, fxTexture, drawGlow, glow } from './../../Sticks/StickFX.js';
-import { sound } from './../../Sticks/StickKit.js';
+import { drawFX, fxTexture, drawGlow, drawFlare, glow, sparkle } from './../../Sticks/StickFX.js';
+import { sound, dust } from './../../Sticks/StickKit.js';
 
-const { Vector2, Color, Rectangle, Effects } = Modules;
+const { Vector2, Color } = Modules;
 const { Main } = Terraria;
 const { ItemDropRule } = Terraria.GameContent.ItemDropRules;
 const NEW_PROJ = 'int NewProjectile(IEntitySource spawnSource, Vector2 position, Vector2 velocity, int Type, int Damage, float KnockBack, int Owner, float ai0, float ai1, float ai2, NewProjectileModifier modifer)';
 const SOLID = Terraria.Collision['bool SolidCollision(Vector2 Position, int Width, int Height)'];
-const DRAW = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 sourceRectangle, Color color, float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)';
+
+const DUST_PINK = 242;
+const DUST_GOLD = 228;
+
 const memories = new Map();
 let intro = null;
+let drawError = false;
+
 export function sailorIntro() {
     if (!intro || Main.gameMenu) return null;
     const npc = Main.npc[intro.id];
     return npc && npc.active && npc.type === ModNPC.getTypeByName('SailorMoonBoss') ? intro : null;
 }
-export function finishSailorIntro(id) { if (intro && intro.id === id) intro.done = true; }
+
+export function finishSailorIntro(id) {
+    if (intro && intro.id === id) intro.done = true;
+}
+
 function memory(npc) {
     let m = memories.get(npc.whoAmI);
-    if (!m) { m = { stage: 'portal', clock: 0, age: 0, cooldown: 72, last: '', serial: 0, angle: 0, dir: 1, frame: 0, routeTime: 0, routeIndex: -1, rx: 180, ry: -90 }; memories.set(npc.whoAmI, m); }
+    if (!m) {
+        m = bossAnimInit({
+            stage: 'portal', clock: 0, age: 0, cooldown: 58, last: '', serial: 0,
+            angle: 0, sweepRate: 0, dir: 1, frame: 0,
+            orbitAngle: -0.6, orbitDir: 1, danceSide: 1, healed: 0,
+        });
+        memories.set(npc.whoAmI, m);
+    }
     return m;
 }
+
 // Frame-local wand-tip pixels relative to the 96x112 sprite and its bottom anchor.
-// Kept together so artwork and both collision/visual beam origin can stay aligned.
-const WAND_TIPS = [[59,49],[59,49],[59,49],[59,49],[59,49],[59,48],[59,47],[59,48],[71,62],[71,61],[71,60],[71,61],[77,42],[75,38],[73,36],[71,35],[79,55],[79,56],[79,59],[79,60]];
+const WAND_TIPS = [
+    [59,49],[59,49],[59,49],[59,49],[59,49],[59,48],[59,47],[59,48],
+    [71,62],[71,61],[71,60],[71,61],[77,42],[75,38],[73,36],[71,35],
+    [79,55],[79,56],[79,59],[79,60]
+];
+
 function wandTip(npc, m) {
-    const tip = WAND_TIPS[m.frame] || WAND_TIPS[4], dir = npc.direction || 1;
-    return { X: npc.Center.X + (tip[0] - 48) * dir, Y: npc.position.Y + npc.height + tip[1] - 95 };
+    const tip = WAND_TIPS[m.frame] || WAND_TIPS[4];
+    const dir = npc.direction || 1;
+    return {
+        X: npc.Center.X + (tip[0] - 48) * dir,
+        Y: npc.position.Y + npc.height + (m.bob || 0) + tip[1] - (95 + (m.anchorShift || 0)),
+    };
 }
+
 export function moonBeamPose(id, serial) {
     if (id < 0 || id >= Main.maxNPCs) return null;
     const npc = Main.npc[id], m = memories.get(id);
     if (!npc || !npc.active || npc.type !== ModNPC.getTypeByName('SailorMoonBoss') || !m || m.stage !== 'beam' || m.serial !== serial) return null;
     const a = m.angle, tip = wandTip(npc, m), x0 = tip.X, y0 = tip.Y;
-    let length = 560;
-    for (let d = 8; d <= 560; d += 8) {
-        try { if (SOLID(Vector2.new(x0 + Math.cos(a) * d - 2, y0 + Math.sin(a) * d - 2), 4, 4)) { length = Math.max(0, d - 8); break; } }
-        catch (e) { length = 0; break; }
+    let length = 580;
+    for (let d = 8; d <= 580; d += 8) {
+        try {
+            if (SOLID(Vector2.new(x0 + Math.cos(a) * d - 2, y0 + Math.sin(a) * d - 2), 4, 4)) {
+                length = Math.max(0, d - 8);
+                break;
+            }
+        } catch (e) { length = 0; break; }
     }
-    return { x0, y0, x1: x0 + Math.cos(a) * length, y1: y0 + Math.sin(a) * length, angle: a, length, active: m.clock >= 46 && m.clock <= 72, clock: m.clock };
+    return {
+        x0, y0,
+        x1: x0 + Math.cos(a) * length,
+        y1: y0 + Math.sin(a) * length,
+        angle: a, length,
+        active: m.clock >= 44 && m.clock <= 78,
+        locked: m.clock >= 30 && m.clock < 44,
+        clock: m.clock,
+    };
 }
-// A successful beam hit heals the caster like the player's Moon Stick (max 14 per cast).
+
+// Beam hits heal Sailor Moon up to 16 HP per cast, echoing the Moon Stick.
 export function moonBossBeamHit(id, serial) {
     if (id < 0 || id >= Main.maxNPCs) return;
     const npc = Main.npc[id], m = memories.get(id);
-    if (!npc || !npc.active || npc.life <= 0 || npc.type !== ModNPC.getTypeByName('SailorMoonBoss') || !m || m.stage !== 'beam' || m.serial !== serial || m.clock < 46 || m.clock > 72) return;
-    const heal = Math.max(0, Math.min(2, 14 - (m.healed || 0), npc.lifeMax - npc.life));
+    if (!npc || !npc.active || npc.life <= 0 || npc.type !== ModNPC.getTypeByName('SailorMoonBoss') || !m || m.stage !== 'beam' || m.serial !== serial || m.clock < 44 || m.clock > 78) return;
+    const heal = Math.max(0, Math.min(2, 16 - (m.healed || 0), npc.lifeMax - npc.life));
     if (!heal) return;
-    npc.life += heal; m.healed = (m.healed || 0) + heal;
+    npc.life += heal;
+    m.healed = (m.healed || 0) + heal;
     try { npc.HealEffect(heal, true); } catch (e) { }
 }
-function shot(npc, player, m, offset, speed, damage, small) {
+
+function spawnStar(npc, x, y, vx, vy, damage, ai0, ai1 = 0, ai2 = 0) {
+    try {
+        Terraria.Projectile[NEW_PROJ](
+            npc.GetSpawnSource_ForProjectile(), Vector2.new(x, y), Vector2.new(vx, vy),
+            ModProjectile.getTypeByName('MoonBossStar'), damage, 2, Main.myPlayer,
+            ai0, ai1, ai2, null
+        );
+    } catch (e) { tl.log('[Sailor Moon] star attack failed: ' + e); }
+}
+
+function fireCrescent(npc, player, m, offset, speed, damage, small) {
     const p = player.Center, tip = wandTip(npc, m);
-    const angle = Math.atan2(p.Y - tip.Y, p.X - tip.X) + offset;
-    try {
-        Terraria.Projectile[NEW_PROJ](npc.GetSpawnSource_ForProjectile(), Vector2.new(tip.X, tip.Y), Vector2.new(Math.cos(angle) * speed, Math.sin(angle) * speed),
-            ModProjectile.getTypeByName('MoonBossStar'), damage, 2, Main.myPlayer, small ? 1 : 0, 0, 0, null);
-    } catch (e) { tl.log('[Sailor Moon] crescent attack failed: ' + e); }
+    const leadX = Math.max(-75, Math.min(75, player.velocity.X * 9));
+    const leadY = Math.max(-60, Math.min(60, player.velocity.Y * 9));
+    const angle = Math.atan2(p.Y + leadY - tip.Y, p.X + leadX - tip.X) + offset;
+    spawnStar(npc, tip.X, tip.Y, Math.cos(angle) * speed, Math.sin(angle) * speed, damage, small ? 1 : 0, 0, 0);
 }
-function begin(npc, player, m, next) {
-    m.stage = next; m.last = next; m.clock = 0; m.dir = player.Center.X >= npc.Center.X ? 1 : -1;
-    if (next !== 'beam') return;
-    npc.direction = m.dir; m.frame = 12; m.healed = 0;
-    const p = wandTip(npc, m);
-    m.angle = Math.atan2(player.Center.Y - p.Y, player.Center.X - p.X); m.serial++;
-    try {
-        Terraria.Projectile[NEW_PROJ](npc.GetSpawnSource_ForProjectile(), npc.Center, Vector2.new(0, 0), ModProjectile.getTypeByName('MoonBossBeam'),
-            npc.life < npc.lifeMax * 0.5 ? 46 : 38, 2, Main.myPlayer, npc.whoAmI, m.serial, 0, null);
-    } catch (e) { tl.log('[Sailor Moon] beam attack failed: ' + e); }
+
+function beginMove(npc, player, m, next, phase2) {
+    m.stage = next;
+    m.last = next;
+    m.clock = 0;
+    m.dir = player.Center.X >= npc.Center.X ? 1 : -1;
+    m.danceSide = npc.Center.X >= player.Center.X ? 1 : -1;
+
+    if (next === 'beam') {
+        npc.direction = m.dir;
+        m.frame = 12;
+        m.healed = 0;
+        const p = wandTip(npc, m);
+        m.angle = Math.atan2(player.Center.Y - p.Y, player.Center.X - p.X);
+        m.sweepRate = 0;
+        m.serial++;
+        try {
+            Terraria.Projectile[NEW_PROJ](
+                npc.GetSpawnSource_ForProjectile(), npc.Center, Vector2.new(0, 0),
+                ModProjectile.getTypeByName('MoonBossBeam'),
+                phase2 ? 46 : 38, 2, Main.myPlayer, npc.whoAmI, m.serial, 0, null
+            );
+        } catch (e) { tl.log('[Sailor Moon] beam attack failed: ' + e); }
+        bossImpulse(m, 0.88, 1.16, 0);
+    } else if (next === 'tiara') {
+        bossImpulse(m, 0.90, 1.14, -m.dir * 0.12);
+    } else if (next === 'starlightRing') {
+        bossImpulse(m, 0.86, 1.18, 0);
+        sound(Terraria.ID.SoundID.Item29, npc.Center.X, npc.Center.Y, 0.75, 0.35, 0);
+    }
 }
-function pickRoute(npc, player, m) {
-    // Repeatedly move to both sides and above/below rather than locking to one side.
-    const positions = [[-230,-110], [230,-110], [-150,-200], [150,-200], [-250,20], [250,20]];
-    let choices = positions.map((p, i) => i).filter(i => i !== m.routeIndex);
-    const otherSide = choices.filter(i => Math.sign(positions[i][0]) !== Math.sign(npc.Center.X - player.Center.X));
-    if (otherSide.length && Math.random() < 0.65) choices = otherSide;
-    m.routeIndex = choices[Math.floor(Math.random() * choices.length)];
-    m.rx = positions[m.routeIndex][0]; m.ry = positions[m.routeIndex][1];
-    m.routeTime = 65 + Math.floor(Math.random() * 56);
-}
-function chooseMove(m) {
-    const opts = ['volley', 'charged', 'beam'].filter(v => v !== m.last);
+
+function chooseMove(m, phase2) {
+    const pool = ['crescentDance', 'tiara', 'starlightRing', 'beam'];
+    const opts = pool.filter(v => v !== m.last);
+    if (phase2 && m.last !== 'tiara') opts.push('tiara');
     return opts[Math.floor(Math.random() * opts.length)];
 }
-let drawError = false;
-// Music is allowed only after the arrival and dialogue have completed.
-export function sailorFightReady(npc) { const m=memories.get(npc.whoAmI); return !!m && !['portal','dialogue'].includes(m.stage); }
+
+export function sailorFightReady(npc) {
+    const m = memories.get(npc.whoAmI);
+    return !!m && !['portal', 'dialogue'].includes(m.stage);
+}
+
 export class SailorMoonBoss extends ModNPC {
     constructor() { super(); this.Texture = 'NPCs/Bosses/' + this.constructor.name; }
+
     SetStaticDefaults() {
         Main.npcFrameCount[this.Type] = 20;
         Terraria.ID.NPCID.Sets.BossBestiaryPriority.Add(this.Type);
-        this.Music = Terraria.ID.MusicID.None; this.BestiaryRarityStars = 2;
+        this.Music = Terraria.ID.MusicID.None;
+        this.BestiaryRarityStars = 2;
     }
+
     SetDefaults() {
         const n = this.NPC;
         n.width = 30; n.height = 50; n.aiStyle = -1; n.boss = true;
@@ -105,105 +178,290 @@ export class SailorMoonBoss extends ModNPC {
         n.HitSound = Terraria.ID.SoundID.NPCHit1; n.DeathSound = Terraria.ID.SoundID.NPCDeath1;
         n.value = ModNPC.NPCValue(0, 2, 0, 0);
     }
+
     OnSpawn(npc) { memories.delete(npc.whoAmI); if (intro && intro.id === npc.whoAmI) intro = null; }
     OnKill(npc) { memories.delete(npc.whoAmI); if (intro && intro.id === npc.whoAmI) intro = null; }
     CheckActive(npc) { return false; }
     ModifyNPCLoot(loot) { loot.Add(ItemDropRule.Common(ModItem.getTypeByName('MoonStick'), 1, 1, 1)); }
     FindFrame(npc, frameHeight) { const f = npc.frame; f.Y = memory(npc).frame * frameHeight; npc.frame = f; }
+
+    HitEffect(npc, hitDirection, damage) {
+        bossOnHit(npc, memories.get(npc.whoAmI), hitDirection, damage, {
+            dustId: DUST_PINK, r: 255, g: 150, b: 220, deathSound: Terraria.ID.SoundID.Item29
+        });
+    }
+
     PreDraw(npc, spriteBatch, screenPos) {
         const m = memory(npc);
         try {
             const texture = Terraria.GameContent.TextureAssets.Npc[npc.type].Value;
             if (!texture) return true;
+
             if (m.stage === 'portal') {
                 const ring = fxTexture('Ring'), c = npc.Center;
-                const appear = Math.min(1, m.clock / 20), vanish = Math.min(1, Math.max(0, (100 - m.clock) / 18));
+                const appear = Math.min(1, m.clock / 20);
+                const vanish = Math.min(1, Math.max(0, (100 - m.clock) / 18));
                 const alpha = appear * vanish;
-                drawGlow(c.X, c.Y, 55 * alpha, glow(255, 120, 220, 0.4 * alpha));
+                drawGlow(c.X, c.Y, 58 * alpha, glow(255, 120, 220, 0.45 * alpha));
                 if (ring) {
-                    drawFX(ring, c.X, c.Y, glow(255, 165, 235, 0.9 * alpha), m.clock * 0.045, ring.Width / 2, ring.Height / 2, 0.8 * alpha, 0.8 * alpha);
-                    drawFX(ring, c.X, c.Y, glow(255, 225, 150, 0.55 * alpha), -m.clock * 0.035, ring.Width / 2, ring.Height / 2, 0.58 * alpha, 0.58 * alpha);
+                    drawFX(ring, c.X, c.Y, glow(255, 165, 235, 0.9 * alpha), m.clock * 0.045, ring.Width / 2, ring.Height / 2, 0.85 * alpha, 0.85 * alpha);
+                    drawFX(ring, c.X, c.Y, glow(255, 225, 150, 0.6 * alpha), -m.clock * 0.035, ring.Width / 2, ring.Height / 2, 0.60 * alpha, 0.60 * alpha);
                 }
                 if (m.clock < 16) return false;
             }
-            let tint = Color.new(255, 255, 255, 255);
-            try { tint = Terraria.Lighting['Color GetColor(int x, int y)'](Math.floor(npc.Center.X / 16), Math.floor(npc.Center.Y / 16)); } catch (e) { }
-            const frame = Rectangle.new(0, m.frame * 112, 96, 112);
-            const scale = m.stage === 'portal' ? Math.max(0.15, Math.min(1, (m.clock - 16) / 25)) : 1;
-            spriteBatch[DRAW](texture, Vector2.new(npc.Center.X - screenPos.X, npc.position.Y + npc.height - screenPos.Y), frame, tint, 0,
-                Vector2.new(48, 95), Vector2.new(scale, scale), npc.direction < 0 ? Effects.SpriteEffects.FlipHorizontally : Effects.SpriteEffects.None, 0);
+
+            // Lunar magic sigil behind her during Silver Crystal Bloom
+            if (m.stage === 'starlightRing') {
+                const sigil = fxTexture('Sigil'), c = npc.Center;
+                const fade = Math.min(1, m.clock / 14) * Math.min(1, Math.max(0, (66 - m.clock) / 14));
+                if (sigil) {
+                    const sc = 0.55 + 0.35 * Math.min(1, m.clock / 30);
+                    drawFX(sigil, c.X, c.Y, glow(255, 165, 230, 0.55 * fade), m.clock * 0.04, sigil.Width / 2, sigil.Height / 2, sc, sc);
+                }
+                drawGlow(c.X, c.Y, 42 * fade, glow(255, 210, 140, 0.35 * fade));
+            }
+
+            const phase2 = npc.life < npc.lifeMax * 0.5 && sailorFightReady(npc);
+            if (phase2) {
+                drawGlow(npc.Center.X, npc.Center.Y, 26 + Math.sin(m.age * 0.2) * 4, glow(255, 155, 225, 0.22));
+            }
+
+            const portalScale = m.stage === 'portal' ? Math.max(0.15, Math.min(1, (m.clock - 16) / 25)) : 1;
+            bossDrawSprite(spriteBatch, texture, npc, screenPos, m, {
+                fw: 96, fh: 112, ox: 48, oy: 95,
+                trailColor: [255, 170, 230],
+                scaleX: portalScale, scaleY: portalScale,
+            });
+
             surgeDraw(npc, m, 255, 150, 215);
-            if (m.stage === 'volley' || m.stage === 'charged' || m.stage === 'beam') {
+
+            if (m.stage === 'crescentDance' || m.stage === 'tiara' || m.stage === 'starlightRing' || m.stage === 'beam') {
                 const tip = wandTip(npc, m);
-                drawGlow(tip.X, tip.Y, m.stage === 'beam' ? 23 : 12, glow(255, 150, 205, 0.55));
+                const rad = m.stage === 'beam' ? 24 : m.stage === 'starlightRing' ? 20 : 13;
+                drawGlow(tip.X, tip.Y, rad, glow(255, 165, 215, 0.6));
+                if (m.stage === 'tiara' && m.clock < 26) {
+                    drawFlare(tip.X, tip.Y, 0.55 + (m.clock / 26) * 0.7, glow(255, 225, 110, 0.9), m.clock * 0.14);
+                }
             }
             return false;
-        } catch (e) { if (!drawError) { drawError = true; tl.log('[Sailor Moon] draw unavailable: ' + e); } return true; }
+        } catch (e) {
+            if (!drawError) { drawError = true; tl.log('[Sailor Moon] draw unavailable: ' + e); }
+            return true;
+        }
     }
+
     AI(npc) {
-        if (npc.target < 0 || npc.target >= Main.maxPlayers || !Main.player[npc.target] || !Main.player[npc.target].active || Main.player[npc.target].dead) npc.TargetClosest(true);
+        if (npc.target < 0 || npc.target >= Main.maxPlayers || !Main.player[npc.target] || !Main.player[npc.target].active || Main.player[npc.target].dead) {
+            npc.TargetClosest(true);
+        }
         const player = npc.target >= 0 && npc.target < Main.maxPlayers ? Main.player[npc.target] : null;
         const m = memory(npc);
         if (!player || !player.active || player.dead) {
             if (intro && intro.id === npc.whoAmI) intro = null;
-            npc.damage = 0; npc.dontTakeDamage = true; npc.velocity = Vector2.new(0, -8); npc.EncourageDespawn(10); return;
+            npc.damage = 0; npc.dontTakeDamage = true;
+            npc.velocity = Vector2.new(0, -8); npc.EncourageDespawn(10); return;
         }
+
         const phase2 = npc.life < npc.lifeMax * 0.5;
-        m.age++; m.clock++; npc.damage = 0;
+        m.age++; m.clock++;
+        npc.damage = 0;
         npc.direction = m.stage === 'beam' ? m.dir : (player.Center.X >= npc.Center.X ? 1 : -1);
         npc.spriteDirection = -npc.direction;
+
+        // Arrival portal
         if (m.stage === 'portal') {
-            npc.dontTakeDamage = true; npc.velocity = Vector2.new(0, 0); m.frame = Math.min(3, Math.floor(m.clock / 22));
+            npc.dontTakeDamage = true; npc.velocity = Vector2.new(0, 0);
+            m.frame = Math.min(3, Math.floor(m.clock / 22));
             if (m.clock === 1) sound(Terraria.ID.SoundID.Item29, npc.Center.X, npc.Center.Y, 0.8, 0.25, 0);
+            if (m.clock % 4 === 0) sparkle(npc.Center.X + (Math.random() - 0.5) * 44, npc.Center.Y + (Math.random() - 0.5) * 56, Color.new(255, 195, 235, 0), 0.75, 0, -0.8, 22);
+            bossAnimStep(npc, m, { bankFactor: 0, targetRot: 0, bobAmp: 2 });
             if (m.clock >= 100) { m.stage = 'dialogue'; m.clock = 0; intro = { id: npc.whoAmI, done: false }; }
             return;
         }
+
         if (m.stage === 'dialogue') {
-            npc.dontTakeDamage = true; npc.velocity = Vector2.new(0, 0); m.frame = 4 + Math.floor(m.clock / 12) % 4;
+            npc.dontTakeDamage = true; npc.velocity = Vector2.new(0, 0);
+            m.frame = 4 + Math.floor(m.clock / 12) % 4;
+            bossAnimStep(npc, m, { bankFactor: 0, targetRot: 0, bobAmp: 3.5 });
             if (intro && (intro.done || (m.clock > 600 && !intro.rendered))) {
                 if (!intro.rendered) tl.log('[Sailor Moon] dialogue UI unavailable; starting fight');
-                intro = null; m.stage = 'hover'; m.clock = 0; m.cooldown = 65; m.routeTime = 0;
+                intro = null; m.stage = 'orbit'; m.clock = 0; m.cooldown = 52;
+                m.orbitAngle = Math.atan2(npc.Center.Y - player.Center.Y, npc.Center.X - player.Center.X);
             }
             return;
         }
+
         npc.dontTakeDamage = false;
-        surgeBegin(npc, m, 'hover');
+
+        // Phase-2 awakening surge
+        surgeBegin(npc, m, 'orbit', DUST_PINK);
         if (m.stage === 'surge') {
-            npc.velocity = Vector2.new(npc.velocity.X * .8, npc.velocity.Y * .8); m.frame = 12 + Math.floor(m.clock / 10) % 4;
-            if (m.clock >= 62) { m.stage = 'hover'; m.clock = 0; m.routeTime = 0; m.cooldown = 35; }
+            npc.velocity = Vector2.new(npc.velocity.X * 0.82, npc.velocity.Y * 0.82);
+            m.frame = 12 + Math.floor(m.clock / 9) % 4;
+            surgeTick(npc, m, 255, 150, 215, DUST_PINK);
+            bossAnimStep(npc, m, { bankFactor: 0.015, bobAmp: 3 });
+            if (m.clock >= 62) { m.stage = 'orbit'; m.clock = 0; m.cooldown = 28; }
             return;
         }
-        if (m.stage === 'hover') {
-            if (--m.routeTime <= 0) pickRoute(npc, player, m);
-            const desiredX = player.Center.X + m.rx, desiredY = player.Center.Y + m.ry;
-            const vx = Math.max(-6.4, Math.min(6.4, (desiredX - npc.Center.X) * 0.055));
-            const vy = Math.max(-5.2, Math.min(5.2, (desiredY - npc.Center.Y) * 0.055));
-            npc.velocity = Vector2.new(npc.velocity.X * 0.87 + vx * 0.13, npc.velocity.Y * 0.87 + vy * 0.13);
-            m.frame = Math.hypot(npc.velocity.X, npc.velocity.Y) > 1.0 ? 8 + Math.floor(m.age / 7) % 4 : 4 + Math.floor(m.age / 10) % 4;
-            if (--m.cooldown <= 0) begin(npc, player, m, chooseMove(m));
+
+        // Gentle starlight trail while flying fast
+        if (Math.hypot(npc.velocity.X, npc.velocity.Y) > 3.5 && m.age % 4 === 0) {
+            sparkle(npc.Center.X, npc.Center.Y + 6, Color.new(255, 185, 230, 0), 0.6, -npc.velocity.X * 0.15, -npc.velocity.Y * 0.15, 18);
+        }
+
+        // ---- MOVEMENT: Graceful Lunar Figure-8 / Orbital Arc ----
+        if (m.stage === 'orbit') {
+            const angSpeed = (phase2 ? 0.036 : 0.027) * m.orbitDir;
+            m.orbitAngle += angSpeed;
+            // Smooth upper-hemisphere figure-8 arc above the player (never sits below or locks to a box!)
+            const rx = Math.cos(m.orbitAngle) * 265;
+            const ry = -135 + Math.sin(m.orbitAngle * 2) * 72;
+            const desiredX = player.Center.X + rx, desiredY = player.Center.Y + ry;
+            const maxSpd = phase2 ? 7.8 : 6.4;
+            const vx = Math.max(-maxSpd, Math.min(maxSpd, (desiredX - npc.Center.X) * 0.06));
+            const vy = Math.max(-5.8, Math.min(5.8, (desiredY - npc.Center.Y) * 0.06));
+            npc.velocity = Vector2.new(npc.velocity.X * 0.86 + vx * 0.14, npc.velocity.Y * 0.86 + vy * 0.14);
+
+            const moving = Math.hypot(npc.velocity.X, npc.velocity.Y) > 1.8;
+            m.frame = moving ? 8 + Math.floor(m.age / 7) % 4 : 4 + Math.floor(m.age / 10) % 4;
+            bossAnimStep(npc, m, {
+                bankFactor: 0.034, maxBank: 0.26, bobAmp: 4,
+                recordTrail: moving && (phase2 || Math.hypot(npc.velocity.X, npc.velocity.Y) > 4.2),
+                trailRate: 3, targetAnchorShift: moving ? -4 : 0,
+            });
+            if (--m.cooldown <= 0) {
+                if (Math.random() < 0.45) m.orbitDir = -m.orbitDir;
+                beginMove(npc, player, m, chooseMove(m, phase2), phase2);
+            }
             return;
         }
-        npc.velocity = Vector2.new(npc.velocity.X * 0.88, npc.velocity.Y * 0.88);
-        if (m.stage === 'volley') {
-            m.frame = 16 + Math.min(3, Math.floor((m.clock % 14) / 3));
-            if (m.clock === 24 || m.clock === 38 || m.clock === 52 || (phase2 && m.clock === 66)) {
-                shot(npc, player, m, 0, 11, phase2 ? 30 : 24, true);
-                if (phase2 && m.clock === 52) { shot(npc, player, m, -.23, 10, 25, true); shot(npc, player, m, .23, 10, 25, true); }
-                sound(Terraria.ID.SoundID.Item9, npc.Center.X, npc.Center.Y, 0.6, 0.3, 0);
+
+        // ---- ATTACK 1: Orbital Crescent Dance (glides while fanning crescents!) ----
+        if (m.stage === 'crescentDance') {
+            const u = m.clock / (phase2 ? 84 : 72);
+            const targetX = player.Center.X + Math.cos(u * Math.PI) * 250 * m.danceSide;
+            const targetY = player.Center.Y - 155 - Math.sin(u * Math.PI) * 45;
+            npc.velocity = Vector2.new(
+                npc.velocity.X * 0.84 + Math.max(-7.5, Math.min(7.5, (targetX - npc.Center.X) * 0.075)) * 0.16,
+                npc.velocity.Y * 0.84 + Math.max(-5.5, Math.min(5.5, (targetY - npc.Center.Y) * 0.075)) * 0.16
+            );
+            m.frame = m.clock < 16 ? 12 + Math.floor(m.clock / 4) % 4 : 16 + Math.min(3, Math.floor((m.clock % 16) / 4));
+
+            if (m.clock === 20 || m.clock === 36 || m.clock === 52) {
+                fireCrescent(npc, player, m, 0, 10.5, phase2 ? 28 : 23, true);
+                if (phase2 || m.clock === 36) {
+                    fireCrescent(npc, player, m, -0.22, 9.6, phase2 ? 26 : 21, true);
+                    fireCrescent(npc, player, m, 0.22, 9.6, phase2 ? 26 : 21, true);
+                }
+                bossImpulse(m, 1.14, 0.88, -npc.direction * 0.08);
+                sound(Terraria.ID.SoundID.Item9, npc.Center.X, npc.Center.Y, 0.65, 0.28, 0.08);
             }
-            if (m.clock >= (phase2 ? 82 : 68)) { m.stage = 'hover'; m.cooldown = phase2 ? 30 : 48; m.routeTime = 0; }
-        } else if (m.stage === 'charged') {
-            // The same larger charged crescent the Moon Stick casts on release.
-            m.frame = (m.clock < 35 || (phase2 && m.clock >= 46 && m.clock < 59)) ? 12 + Math.min(3, Math.floor((m.clock % 24) / 6)) : 16 + Math.min(3, Math.floor((m.clock % 20) / 5));
-            if (m.clock === 35 || (phase2 && m.clock === 59)) {
-                shot(npc, player, m, 0, 12, phase2 ? 36 : 30, false);
-                sound(Terraria.ID.SoundID.Item8, npc.Center.X, npc.Center.Y, 0.7, 0.3, 0);
+            if (m.clock === 68) {
+                // Big charged lunar crescent finisher
+                fireCrescent(npc, player, m, 0, 12.2, phase2 ? 36 : 30, false);
+                bossImpulse(m, 1.22, 0.84, -npc.direction * 0.14);
+                sound(Terraria.ID.SoundID.Item8, npc.Center.X, npc.Center.Y, 0.8, 0.25, 0);
             }
-            if (m.clock >= (phase2 ? 76 : 58)) { m.stage = 'hover'; m.cooldown = phase2 ? 30 : 48; m.routeTime = 0; }
-        } else if (m.stage === 'beam') {
-            m.frame = m.clock < 32 ? 12 + Math.min(3, Math.floor(m.clock / 8)) : 16 + Math.min(3, Math.floor((m.clock - 32) / 10));
-            if (m.clock === 45) sound(Terraria.ID.SoundID.Item72, npc.Center.X, npc.Center.Y, 0.8, 0.2, 0);
-            if (m.clock >= 90) { m.stage = 'hover'; m.cooldown = phase2 ? 40 : 60; m.routeTime = 0; }
+            bossAnimStep(npc, m, { bankFactor: 0.032, maxBank: 0.24, bobAmp: 2.5, recordTrail: true, trailRate: 3 });
+            if (m.clock >= (phase2 ? 82 : 76)) {
+                m.stage = 'orbit'; m.cooldown = phase2 ? 28 : 44;
+                m.orbitAngle = Math.atan2(npc.Center.Y - player.Center.Y, npc.Center.X - player.Center.X);
+            }
+            return;
+        }
+
+        // ---- ATTACK 2: Moon Tiara Action (curving boomerang tiara discs!) ----
+        if (m.stage === 'tiara') {
+            // Drift gently backward to frame the throw
+            const desiredX = player.Center.X + m.danceSide * 240, desiredY = player.Center.Y - 90;
+            npc.velocity = Vector2.new(
+                npc.velocity.X * 0.86 + Math.max(-5.5, Math.min(5.5, (desiredX - npc.Center.X) * 0.05)) * 0.14,
+                npc.velocity.Y * 0.86 + Math.max(-4.5, Math.min(4.5, (desiredY - npc.Center.Y) * 0.05)) * 0.14
+            );
+            m.frame = m.clock < 26 ? 12 + Math.min(3, Math.floor(m.clock / 7)) : 16 + Math.min(3, Math.floor((m.clock - 26) / 6));
+            if (m.clock === 26 || (phase2 && m.clock === 44)) {
+                const tip = wandTip(npc, m);
+                const baseA = Math.atan2(player.Center.Y - tip.Y, player.Center.X - tip.X);
+                const curveDir = (m.clock === 26 ? 1 : -1) * npc.direction;
+                // Launch wide by 0.42 rad; MoonBossStar ai0=2 curves inward & boomerangs back to Sailor Moon!
+                const launchA = baseA - curveDir * 0.42;
+                spawnStar(npc, tip.X, tip.Y, Math.cos(launchA) * 11.5, Math.sin(launchA) * 11.5, phase2 ? 34 : 28, 2, npc.whoAmI, curveDir);
+                bossImpulse(m, 1.24, 0.82, -npc.direction * 0.15);
+                bossDustBurst(tip.X, tip.Y, 8, DUST_GOLD, 3.2, 1.1);
+                sound(Terraria.ID.SoundID.Item7, tip.X, tip.Y, 0.9, 0.35, 0);
+            }
+            bossAnimStep(npc, m, { bankFactor: 0.028, bobAmp: 3, recordTrail: m.clock >= 24 && m.clock <= 54, trailRate: 3 });
+            if (m.clock >= (phase2 ? 68 : 54)) {
+                m.stage = 'orbit'; m.cooldown = phase2 ? 30 : 46;
+            }
+            return;
+        }
+
+        // ---- ATTACK 3: Silver Crystal Bloom (radial starlight petal ring!) ----
+        if (m.stage === 'starlightRing') {
+            const desiredX = player.Center.X + m.danceSide * 190, desiredY = player.Center.Y - 175;
+            npc.velocity = Vector2.new(
+                npc.velocity.X * 0.85 + Math.max(-5, Math.min(5, (desiredX - npc.Center.X) * 0.055)) * 0.15,
+                npc.velocity.Y * 0.85 + Math.max(-5, Math.min(5, (desiredY - npc.Center.Y) * 0.055)) * 0.15
+            );
+            m.frame = m.clock < 30 ? 12 + Math.floor(m.clock / 6) % 4 : 16 + Math.min(3, Math.floor((m.clock - 30) / 8));
+            if (m.clock === 30 || (phase2 && m.clock === 48)) {
+                const count = phase2 ? 10 : 8;
+                const offset = m.clock === 30 ? 0 : Math.PI / count;
+                const sp = m.clock === 30 ? 5.6 : 6.6;
+                const c = npc.Center;
+                for (let i = 0; i < count; i++) {
+                    const a = offset + (Math.PI * 2 * i) / count;
+                    spawnStar(npc, c.X + Math.cos(a) * 18, c.Y + Math.sin(a) * 18, Math.cos(a) * sp, Math.sin(a) * sp, phase2 ? 27 : 22, 3, i % 2, 0);
+                }
+                bossImpulse(m, 1.25, 0.80, 0);
+                bossDustBurst(c.X, c.Y, 14, DUST_PINK, 4.5, 1.2);
+                sound(Terraria.ID.SoundID.Item25, c.X, c.Y, 0.85, 0.2, 0);
+            }
+            bossAnimStep(npc, m, { bankFactor: 0.02, bobAmp: 4 });
+            if (m.clock >= (phase2 ? 70 : 58)) {
+                m.stage = 'orbit'; m.cooldown = phase2 ? 32 : 48;
+            }
+            return;
+        }
+
+        // ---- ATTACK 4: Sweeping Moon Healing Escalation Beam ----
+        if (m.stage === 'beam') {
+            npc.velocity = Vector2.new(npc.velocity.X * 0.86, npc.velocity.Y * 0.86);
+            m.frame = m.clock < 30 ? 12 + Math.min(3, Math.floor(m.clock / 8)) : 16 + Math.min(3, Math.floor((m.clock - 30) / 11));
+            const tip = wandTip(npc, m);
+            if (m.clock < 30) {
+                // Softly track player during early charge
+                const targetA = Math.atan2(player.Center.Y - tip.Y, player.Center.X - tip.X);
+                let diff = targetA - m.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                m.angle += Math.max(-0.08, Math.min(0.08, diff));
+                m.dir = Math.cos(m.angle) >= 0 ? 1 : -1;
+                npc.direction = m.dir; npc.spriteDirection = -m.dir;
+            } else if (m.clock === 30) {
+                // Lock telegraph and decide graceful sweep direction toward player's movement
+                const aheadA = Math.atan2(player.Center.Y + player.velocity.Y * 14 - tip.Y, player.Center.X + player.velocity.X * 14 - tip.X);
+                let d = aheadA - m.angle;
+                while (d > Math.PI) d -= Math.PI * 2;
+                while (d < -Math.PI) d += Math.PI * 2;
+                const sweepSpan = phase2 ? 0.78 : 0.56;
+                m.sweepRate = Math.sign(d || 1) * (sweepSpan / 34);
+                // Offset starting angle slightly behind so the sweep crosses right through the player
+                m.angle -= m.sweepRate * 10;
+                sound(Terraria.ID.SoundID.Item25, tip.X, tip.Y, 0.75, 0.35, 0);
+            } else if (m.clock === 44) {
+                bossImpulse(m, 1.24, 0.82, -m.dir * 0.14);
+                bossCameraShake(npc.Center, 4.5, 12);
+                sound(Terraria.ID.SoundID.Item72, npc.Center.X, npc.Center.Y, 0.85, 0.2, 0);
+            } else if (m.clock > 44 && m.clock <= 78) {
+                m.angle += m.sweepRate;
+            }
+            // Gently pitch Sailor Moon's body toward beam pitch so horizontal wand aligns visually
+            const localPitch = Math.atan2(Math.sin(m.angle), Math.abs(Math.cos(m.angle)));
+            const bodyTilt = Math.max(-0.24, Math.min(0.24, localPitch * 0.35 * m.dir));
+            bossAnimStep(npc, m, { targetRot: m.clock >= 30 ? bodyTilt : 0, bobAmp: 2 });
+            if (m.clock >= 90) { m.stage = 'orbit'; m.cooldown = phase2 ? 36 : 52; }
         }
     }
 }
