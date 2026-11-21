@@ -100,7 +100,7 @@ export function tickMonkeyElementSpin(stick, proj, p, ticks) {
             const rx = c.X + Math.cos(ang) * 44, ry = c.Y + Math.sin(ang) * 44;
             const sx = w ? w.X + (Math.random() - 0.5) * 24 : rx + Math.cos(ang) * 26;
             const sy = w ? w.Y : ry + Math.sin(ang) * 26;
-            dust(sx, sy, DustID.DungeonWater, (rx - sx) * 0.14, (ry - sy) * 0.14, 1.15, true);
+            dust(sx, sy, 172, (rx - sx) * 0.14, (ry - sy) * 0.14, 1.15, true);
         }
     } else if (el === 1) {
         // Wind Twirl: charges the Gale Cyclone (0..MAX_WIND_CHARGE) and refreshes Wind Barrier
@@ -501,7 +501,7 @@ export class MonkeyElementBolt extends ModProjectile {
                 buff(n, BuffID.Wet, 240);
                 for (let i = 0; i < 7; i++) {
                     const a = p.rotation + (Math.random() - 0.5) * 1.1;
-                    dust(n.Center.X, n.Center.Y, DustID.DungeonWater, Math.cos(a) * 4.5, Math.sin(a) * 4.5, 1.2, true);
+                    dust(n.Center.X, n.Center.Y, 172, Math.cos(a) * 4.5, Math.sin(a) * 4.5, 1.2, true);
                 }
             } else if (kind === KIND_ICE_LANCE || kind === KIND_ICE_SPIKE) {
                 buff(n, BuffID.Frostburn, 240);
@@ -560,7 +560,7 @@ export class MonkeyElementBolt extends ModProjectile {
                     }
                     const vx = (p.Center.X - sx) * 0.18;
                     const vy = (p.Center.Y - sy) * 0.18;
-                    dust(sx, sy, i === 0 ? DustID.DungeonWater : DustID.Water, vx, vy, 1.15, true);
+                    dust(sx, sy, i === 0 ? 172 : 33, vx, vy, 1.15, true);
                 }
 
                 // Aim tracks live target during anticipation
@@ -592,7 +592,7 @@ export class MonkeyElementBolt extends ModProjectile {
                 sound(SoundID.Item21, p.Center.X, p.Center.Y, 0.9, 0.35, 0.05);
                 for (let i = 0; i < 10; i++) {
                     const a = launchAngle + Math.PI + (Math.random() - 0.5) * 1.1;
-                    dust(p.Center.X, p.Center.Y, DustID.DungeonWater, Math.cos(a) * 3.5, Math.sin(a) * 3.5, 1.2, true);
+                    dust(p.Center.X, p.Center.Y, 172, Math.cos(a) * 3.5, Math.sin(a) * 3.5, 1.2, true);
                 }
             }
 
@@ -600,7 +600,7 @@ export class MonkeyElementBolt extends ModProjectile {
             // Helical water ribbon wake behind the high-speed spinning triangular drill
             const perpX = -Math.sin(p.rotation), perpY = Math.cos(p.rotation);
             const helix = Math.sin(age * 0.75) * 8;
-            dust(p.Center.X + perpX * helix, p.Center.Y + perpY * helix, DustID.DungeonWater,
+            dust(p.Center.X + perpX * helix, p.Center.Y + perpY * helix, 172,
                 -p.velocity.X * 0.15, -p.velocity.Y * 0.15, 1.1, true);
             light(p.Center.X, p.Center.Y, 0.15, 0.45, 0.85);
             return;
