@@ -74,6 +74,8 @@ const sigSpin = new Map();  // proj -> { prev, cur } tip angle around the player
 // Spawns a frame-by-frame effect (StickAnimFX.js) or any projectile by type id. Owner only. Returns the index or -1.
 // ---------- manual hits (side projectiles) ----------
 let strikeLogged = false;
+let strikeHitFX = null;
+export function registerStrikeHitFX(fn) { strikeHitFX = fn; }
 // Strikes every enemy touching the polyline `pts` (radius r) that isn't in `hitSet` (a Set of npc indices or a
 // Map npc -> tick for re-hits every `every` ticks). Owner only. Calls onHit(npc) for each. Returns hits.
 export function strikeLine(src, pts, r, dmg, kb, hitSet, onHit = null, every = 0, canCrit = true) {
@@ -94,6 +96,7 @@ export function strikeLine(src, pts, r, dmg, kb, hitSet, onHit = null, every = 0
             n++;
             if (hitSet) { if (every > 0) hitSet.set(i, t); else hitSet.add(i); }
             if (onHit) onHit(npc);
+            if (strikeHitFX) { try { strikeHitFX(src, npc); } catch (e) { } }
         } catch (e) { if (!strikeLogged) { strikeLogged = true; tl.log('[Stick] strike failed: ' + e); } return n; }
     }
     return n;
