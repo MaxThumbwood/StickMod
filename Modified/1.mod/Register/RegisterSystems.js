@@ -1,6 +1,7 @@
 import { MonkeyElementSystem } from './../Content/MonkeyKing/MonkeyElements.js';
 import { MonkeyModeSystem } from './../Content/MonkeyKing/MonkeyMode.js';
 import { MonkeyCloneSystem } from './../Content/MonkeyKing/MonkeyClones.js';
+import { MonkeyKingDisguiseSystem } from './../Content/NPCs/Bosses/MonkeyKingDisguise.js';
 import { ModSystem } from './../TL/ModSystem.js';
 import { BossMusicSystem } from './../Content/Systems/BossMusic.js';
-export function RegisterSystems() { ModSystem.register(BossMusicSystem); ModSystem.register(MonkeyCloneSystem); ModSystem.register(MonkeyModeSystem); ModSystem.register(MonkeyElementSystem); }
+export function RegisterSystems() { ModSystem.register(BossMusicSystem); ModSystem.register(MonkeyCloneSystem); ModSystem.register(MonkeyModeSystem); ModSystem.register(MonkeyElementSystem); ModSystem.register(MonkeyKingDisguiseSystem); }

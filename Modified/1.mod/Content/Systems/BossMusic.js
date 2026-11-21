@@ -5,12 +5,14 @@ import { gokuFightReady } from './../NPCs/Bosses/KidGokuBoss.js';
 import { sailorFightReady } from './../NPCs/Bosses/SailorMoonBoss.js';
 import { dumbledoreFightReady } from './../NPCs/Bosses/DumbledoreBoss.js';
 import { namiFightReady } from './../NPCs/Bosses/NamiBoss.js';
+import { monkeyFightReady } from './../NPCs/Bosses/MonkeyKingBoss.js';
 const { Main } = Terraria;
 const entries = [
  { name:'KidGokuBoss', path:'Audio/Bosses/KidGoku.mp3', ready:gokuFightReady, fallback:'Boss3' },
  { name:'SailorMoonBoss', path:'Audio/Bosses/SailorMoon.mp3', ready:sailorFightReady, fallback:'EmpressOfLight' },
  { name:'DumbledoreBoss', path:'Audio/Bosses/Dumbledore.mp3', ready:dumbledoreFightReady, fallback:'OtherworldBoss2' },
- { name:'NamiBoss', path:'Audio/Bosses/Nami.mp3', ready:namiFightReady, fallback:'DukeFishron' }
+ { name:'NamiBoss', path:'Audio/Bosses/Nami.mp3', ready:namiFightReady, fallback:'DukeFishron' },
+ { name:'MonkeyKingBoss', path:'Audio/Bosses/MonkeyKing.mp3', ready:monkeyFightReady, fallback:'Boss2' }
 ];
 let current=null, installed=false, warned=false, muteHookInstalled=false;
 const failed = new Set();

@@ -174,6 +174,7 @@ import { MoonBossStar } from './../Content/Projectiles/Bosses/MoonBossStar.js';
 import { MoonBossBeam } from './../Content/Projectiles/Bosses/MoonBossBeam.js';
 import { GokuKiBlast } from './../Content/Projectiles/Bosses/GokuKiBlast.js';
 import { PowerPoleThrust } from './../Content/Projectiles/Bosses/PowerPoleThrust.js';
+import { MonkeyBossProj } from './../Content/Projectiles/Bosses/MonkeyBossProj.js';
 
 export function RegisterProjectiles() {
     ModProjectile.register(WoodenStickProjectile);
@@ -352,6 +353,7 @@ export function RegisterProjectiles() {
     ModProjectile.register(NamiWeatherBall);
     ModProjectile.register(NamiThunderCloud);
     ModProjectile.register(NamiLightning);
+    ModProjectile.register(MonkeyBossProj);
     ModProjectile.register(HakureiGoheiProjectile);
     ModProjectile.register(ReimuOfuda);
     ModProjectile.register(ReimuBarrier);

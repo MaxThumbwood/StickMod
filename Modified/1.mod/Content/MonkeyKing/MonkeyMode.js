@@ -7,6 +7,7 @@ import { gokuIntro } from './../NPCs/Bosses/KidGokuBoss.js';
 import { sailorIntro } from './../NPCs/Bosses/SailorMoonBoss.js';
 import { dumbledoreIntro } from './../NPCs/Bosses/DumbledoreBoss.js';
 import { namiIntro } from './../NPCs/Bosses/NamiBoss.js';
+import { monkeyBossIntro } from './../NPCs/Bosses/MonkeyKingBoss.js';
 import { summonMonkeyClones, cloneRendererAvailable, clearMonkeyClones } from './MonkeyClones.js';
 
 const { Main } = Terraria, { Color } = Modules;
@@ -26,7 +27,7 @@ export function monkeyHeld(p) {
         return p && p.active && !p.dead && p.whoAmI === Main.myPlayer && Main.netMode === 0 &&
             !Main.gameMenu && !Main.playerInventory &&
             p.HeldItem.type === ModItem.getTypeByName('MonkeyKingStaff') &&
-            !StickCodex.open && !gokuIntro() && !sailorIntro() && !dumbledoreIntro() && !namiIntro();
+            !StickCodex.open && !gokuIntro() && !sailorIntro() && !dumbledoreIntro() && !namiIntro() && !monkeyBossIntro();
     } catch (_) { return false; }
 }
 
