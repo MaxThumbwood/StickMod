@@ -704,6 +704,65 @@ function drawCloneStaff(q, pose) {
     }
 }
 
+// ---- FNF Stage Player Snapshot (renders the real local player on the right side of the FNF duel) ----
+let fnfCaptureEnabled = false;
+let fnfPlayerSnap = null; // { parts, facing, height, maxBright }
+
+export function setFnfPlayerCapture(active) {
+    fnfCaptureEnabled = !!active;
+    if (!fnfCaptureEnabled) fnfPlayerSnap = null;
+}
+
+export function drawFnfPlayerAt(feetX, feetY, scaleX, scaleY, tilt = 0, targetFacing = -1, failTint = false) {
+    if (!fnfPlayerSnap || !fnfPlayerSnap.parts.length) return false;
+    const { parts, facing, height, maxBright } = fnfPlayerSnap;
+    const flip = (targetFacing < 0 ? -1 : 1) !== (facing < 0 ? -1 : 1);
+    const boost = maxBright > 20 && maxBright < 210 ? Math.min(2.3, 225 / maxBright) : 1;
+    const halfH = (height || 42) * 0.5;
+    const centerY = feetY - halfH * scaleY;
+    const cos = Math.cos(tilt), sin = Math.sin(tilt);
+
+    for (let i = 0; i < parts.length; i++) {
+        const d = parts[i];
+        let dx = (flip ? -d.x : d.x) * scaleX;
+        let dy = d.y * scaleY;
+        let ox = flip ? (d.rw - d.ox) : d.ox;
+        let oy = d.oy;
+        let rot = (flip ? -d.rot : d.rot) + tilt;
+        let eff = flip ? flipEffectH(d.effect) : d.effect;
+
+        if (Math.abs(tilt) > 0.001) {
+            // Pivot lean naturally from the player's feet!
+            const py = dy - halfH * scaleY;
+            const rx = dx * cos - py * sin;
+            const ry = dx * sin + py * cos + halfH * scaleY;
+            dx = rx;
+            dy = ry;
+        }
+
+        let cr = Math.min(255, Math.round(d.r * boost));
+        let cg = Math.min(255, Math.round(d.g * boost));
+        let cb = Math.min(255, Math.round(d.b * boost));
+        if (failTint) {
+            cr = Math.min(255, Math.round(cr * 1.15 + 40));
+            cg = Math.round(cg * 0.48);
+            cb = Math.round(cb * 0.52);
+        }
+        Main.spriteBatch[DRAW](
+            d.tex,
+            Vector2.new(feetX + dx, centerY + dy),
+            Rectangle.new(d.rx, d.ry, d.rw, d.rh),
+            Color.new(cr, cg, cb, d.a),
+            rot,
+            Vector2.new(ox, oy),
+            Vector2.new(d.sx * scaleX, d.sy * scaleY),
+            eff,
+            0
+        );
+    }
+    return true;
+}
+
 export function initMonkeyCloneRenderer() {
     try {
         const Layers = new NativeClass('Terraria.DataStructures', 'PlayerDrawLayers');
@@ -714,6 +773,44 @@ export function initMonkeyCloneRenderer() {
                 const p = info.drawPlayer;
                 if (!local(p) || Number(info.shadow) > 0.01) return result;
                 try { drawMonkeyElementPlayerFX(p); } catch (_) { }
+
+                // Snapshot the real player's layers whenever the FNF rhythm duel is active!
+                if (fnfCaptureEnabled) {
+                    try {
+                        const pos = info.Position;
+                        const cache = info.DrawDataCache, count = Number(info.DrawDataCacheCount);
+                        if (pos && cache && Number.isInteger(count) && count > 0 && count <= 2048 &&
+                            Math.hypot(pos.X - p.position.X, pos.Y - p.position.Y) <= 120) {
+                            const sx = Main.screenPosition.X, sy = Main.screenPosition.Y;
+                            const pScreenX = Number(pos.X) + p.width * 0.5 - sx;
+                            const pScreenY = Number(pos.Y) + p.height * 0.5 - sy;
+                            const snapParts = [];
+                            let maxBright = 0;
+                            for (let i = 0; i < count; i++) {
+                                const d = cache[i];
+                                if (!d || !d.texture) continue;
+                                const r = d.sourceRect, dp = d.position, o = d.origin, z = d.scale, c = d.color;
+                                if (!r || !dp || !o || !z || !c || r.Width <= 0 || r.Height <= 0) continue;
+                                const cr = Number(c.R) || 0, cg = Number(c.G) || 0, cb = Number(c.B) || 0, ca = Number(c.A) || 0;
+                                if (ca > 40) maxBright = Math.max(maxBright, cr, cg, cb);
+                                snapParts.push({
+                                    tex: d.texture,
+                                    x: Number(dp.X) - pScreenX,
+                                    y: Number(dp.Y) - pScreenY,
+                                    rx: r.X, ry: r.Y, rw: r.Width, rh: r.Height,
+                                    r: cr, g: cg, b: cb, a: ca,
+                                    rot: Number(d.rotation) || 0,
+                                    ox: o.X, oy: o.Y, sx: z.X, sy: z.Y,
+                                    effect: d.effect,
+                                });
+                            }
+                            if (snapParts.length) {
+                                fnfPlayerSnap = { parts: snapParts, facing: p.direction < 0 ? -1 : 1, height: p.height, maxBright };
+                            }
+                        }
+                    } catch (_) { }
+                }
+
                 const a = groups.get(p.whoAmI);
                 if (!a || !a.length) return result;
                 const pos = info.Position;
