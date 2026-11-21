@@ -98,7 +98,7 @@ function colors() {
         dark: Color.new(150, 140, 125, 255), good: Color.new(150, 240, 150, 255),
         link: Color.new(140, 210, 255, 255), black: Color.new(0, 0, 0, 255),
         snow: Color.new(255, 255, 255, 200), ember: Color.new(255, 140, 30, 200), ember2: Color.new(170, 90, 255, 180),
-        stage: { pre: Color.new(150, 225, 130, 255), hm: Color.new(255, 170, 90, 255), end: Color.new(210, 150, 255, 255), gear: Color.new(140, 210, 255, 255), legend: Color.new(255, 215, 80, 255) },
+        stage: { pre: Color.new(150, 225, 130, 255), hm: Color.new(255, 170, 90, 255), end: Color.new(210, 150, 255, 255), gear: Color.new(140, 210, 255, 255), legend: Color.new(255, 215, 80, 255), boss: Color.new(255, 115, 115, 255) },
         rare: [[150, 150, 150], [255, 255, 255], [150, 150, 255], [150, 255, 150], [255, 200, 150], [255, 150, 150],
             [255, 150, 255], [210, 160, 255], [150, 255, 10], [255, 255, 10], [5, 200, 255], [255, 40, 100], [180, 40, 255]]
             .map(([r, g, b]) => Color.new(r, g, b, 255)),
@@ -436,9 +436,10 @@ class StickCodexPanel {
         if (icon) { this.itemIcon(icon, X + 12, Y + 8, 30); titleX += 34; }
         this.text(T('UI.Title', 'Stick Codex'), titleX, Y + 10, c.head, 1.0, 150);
         const cur = CODEX_CATEGORIES[this.cat] || {};
-        const sub = cur.kind === 'gear' ? T('UI.Subtitle', 'Every stick in the order you can get it - tap one for its stats, moves and how to get it')
-            : /Special$/.test(cur.key || '') ? T('UI.SubtitleSpecial', 'Sticks you buy or that drop from enemies and bosses - tap one for its stats, moves and how to get it')
-                : T('UI.SubtitleCrafted', 'Crafted sticks, in the order you can make them - tap one for its stats, moves and how to get it');
+        const sub = cur.kind === 'summon' ? T('UI.SubtitleSummons', 'Boss summoning items - tap one to see which boss it calls and how to craft it')
+            : cur.kind === 'gear' ? T('UI.Subtitle', 'Every stick in the order you can get it - tap one for its stats, moves and how to get it')
+                : /Special$/.test(cur.key || '') ? T('UI.SubtitleSpecial', 'Sticks you buy or that drop from enemies and bosses - tap one for its stats, moves and how to get it')
+                    : T('UI.SubtitleCrafted', 'Crafted sticks, in the order you can make them - tap one for its stats, moves and how to get it');
         const subX = titleX + 154, themeW = 110;
         this.text(sub, subX, Y + 16, c.soft, 0.7, X + W - 60 - themeW - subX);
         // season button: Auto -> Normal -> Halloween -> Christmas
@@ -500,7 +501,7 @@ class StickCodexPanel {
             this.slot(typeOf(this.cat, i), sx, sy, SLOT, i === this.sel);
             this.tap(sx, sy, SLOT, SLOT, () => this.select(this.cat, i));
         });
-        const count = cat.kind === 'gear' ? T('UI.ItemCount', '{0} items', cat.items.length) : T('UI.StickCount', '{0} sticks', cat.items.length);
+        const count = cat.kind !== 'stick' ? T('UI.ItemCount', '{0} items', cat.items.length) : T('UI.StickCount', '{0} sticks', cat.items.length);
         this.text(count, x + w - 10 - this.size(count).x * 0.6, y + 12, c.dark, 0.6);
         if (this.maxScroll.grid > 0) this.scrollBar(x + w - 5, gy, gh, 'grid', total);
     }
@@ -541,6 +542,9 @@ class StickCodexPanel {
             }
             if (it) push(T('UI.StatLine3', 'Rarity {0}   Sells for {1}', num(it.rare, 0), coins(num(it.value, 0) / 5)), c.dark);
             head(T('UI.Moves', 'Moves & mechanics'));
+        } else if (cat.kind === 'summon') {
+            head(T('UI.SummonInfo', 'Boss summon'));
+            if (it) push(T('UI.StatLine3', 'Rarity {0}   Sells for {1}', num(it.rare, 0), coins(num(it.value, 0) / 5)), c.dark);
         } else {
             head(T('UI.Bonuses', 'Bonuses'));
         }
@@ -596,7 +600,9 @@ class StickCodexPanel {
         this.slot(type, x + 10, y + 10, 58, true);
         const it = makeItem(type);
         this.text(itemName(type), x + 80, y + 14, it ? rareColor(num(it.rare, 0)) : c.white, 1.0, w - 90);
-        this.text(catTitle(cat) + '  -  ' + (cat.kind === 'gear' ? T('UI.KindGear', 'accessory (sticks only)') : T('UI.KindStick', 'stick')), x + 80, y + 44, c.stage[cat.stage] || c.soft, 0.65, w - 90);
+        const kindLabel = cat.kind === 'summon' ? T('UI.KindSummon', 'boss summon')
+            : cat.kind === 'gear' ? T('UI.KindGear', 'accessory (sticks only)') : T('UI.KindStick', 'stick');
+        this.text(catTitle(cat) + '  -  ' + kindLabel, x + 80, y + 44, c.stage[cat.stage] || c.soft, 0.65, w - 90);
         this.fill(x + 8, y + 74, w - 16, 2, c.border);
         // body
         const bx = x + 12, by = y + 80, bw = w - 28, bh = h - 86;

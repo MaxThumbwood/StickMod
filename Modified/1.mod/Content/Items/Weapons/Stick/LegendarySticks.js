@@ -12,7 +12,7 @@ const ROWS = [
     ['ElderWandStick', 3, 2, 10, []],
     ['ClimaTactStick', 5, 5, 6, []],
     ['PowerPoleStick', 5, 6, 6, []], // dropped by Kid Goku, never crafted
-    ['MonkeyKingStaff', 10, 15, 8, [['MythrilAnvil', ['HallowedBar', 18], ['SoulofMight', 8]]]], // temporary prototype recipe
+    ['MonkeyKingStaff', 10, 15, 8, []], // currently unobtainable (planned for a future update)
 ];
 
 class LegendaryStick extends StickItem {
