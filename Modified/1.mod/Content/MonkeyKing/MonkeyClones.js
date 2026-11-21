@@ -488,59 +488,76 @@ export class MonkeyCloneSystem extends ModSystem {
     PreSaveAndQuit() { clearMonkeyClones(); }
 }
 
-/** Categorize player textures so leg frames ONLY override leg/shoe sheets, never head or hair. */
-function classifyPlayerTextures(p, cache, count) {
-    try {
-        const TA = Terraria.GameContent.TextureAssets;
-        if (p.hair >= 0) {
-            const h1 = TA.PlayerHair[p.hair]?.Value, h2 = TA.PlayerHairAlt[p.hair]?.Value;
-            if (h1) knownHeadTextures.add(h1);
-            if (h2) knownHeadTextures.add(h2);
-        }
-        if (p.head > 0) {
-            const ah = TA.ArmorHead[p.head]?.Value;
-            if (ah) knownHeadTextures.add(ah);
-        }
-        if (p.legs > 0) {
-            const al = TA.ArmorLeg[p.legs]?.Value;
-            if (al) knownLegTextures.add(al);
-        }
-        if (p.shoe > 0) {
-            const as = TA.AccShoes[p.shoe]?.Value;
-            if (as) knownLegTextures.add(as);
-        }
-    } catch (_) { }
-
-    const legY = Number(p.legFrame?.Y) || 0;
-    const bodyY = Number(p.bodyFrame?.Y) || 0;
-    if (legY !== bodyY) {
-        for (let i = 0; i < count; i++) {
-            const d = cache[i];
-            if (!d || !d.texture || !d.sourceRect) continue;
-            const r = d.sourceRect;
-            if (r.Width === 40 && r.Height === 56) {
-                if (r.Y === legY && !knownHeadTextures.has(d.texture)) knownLegTextures.add(d.texture);
-                else if (r.Y === bodyY && !knownLegTextures.has(d.texture)) knownHeadTextures.add(d.texture);
-            }
-        }
-    }
+function texHash(tex) {
+    try { return Number(tex['int GetHashCode()']()) || 0; } catch (_) { return 0; }
 }
 
-function isLegLayer(tex, rx, ry, rw, rh, dyFromCenter) {
-    if (rw !== 40 || rh !== 56 || rx !== 0) return false;
-    if (knownLegTextures.has(tex)) return true;
-    if (knownHeadTextures.has(tex)) return false;
-    try {
-        if (tex.Width === 40 && tex.Height === 1120 && dyFromCenter >= 6) return true;
-    } catch (_) { }
-    return false;
+/**
+ * Marks which layers in DrawDataCache[0..count-1] are leg/shoe layers.
+ * In LegacyPlayerRenderer.DrawPlayer_UseNormalLayers:
+ *   - 01_BackHair (40x1120) runs BEFORE any composite torso/arm sheet (tex.Width > 40)
+ *   - 12_Skin adds composite torso/back-arm (tex.Width > 40), then bottom-skin legs (40x1120)
+ *   - 13_Leggings & 14_Shoes add pants/armor-legs/shoes (40x1120)
+ *   - 17_Torso adds composite undershirt/shirt/armor-body (tex.Width > 40)
+ *   - 21_Head adds head/eyes/hair/helmet (40x1120) AFTER 17_Torso
+ */
+function detectLegLayers(p, cache, count) {
+    const flags = new Array(count).fill(false);
+    const legY = Number(p.legFrame?.Y) || 0;
+    const bodyY = Number(p.bodyFrame?.Y) || 0;
+
+    // Find first composite layer (12_Skin torso/back arm) and last composite torso layer before 21_Head
+    let firstComp = -1, secondCompGroup = -1, seen40AfterFirstComp = false;
+    for (let i = 0; i < count; i++) {
+        const d = cache[i];
+        if (!d || !d.texture || !d.sourceRect) continue;
+        const tw = Number(d.texture.Width) || 0, th = Number(d.texture.Height) || 0;
+        const rw = Number(d.sourceRect.Width) || 0, rh = Number(d.sourceRect.Height) || 0;
+        const isComp = tw > 40 && rw === 40 && rh === 56;
+        const isSheet40 = tw === 40 && th === 1120 && rw === 40 && rh === 56;
+        if (isComp) {
+            if (firstComp < 0) firstComp = i;
+            else if (seen40AfterFirstComp && secondCompGroup < 0) secondCompGroup = i;
+        } else if (isSheet40 && firstComp >= 0 && secondCompGroup < 0) {
+            seen40AfterFirstComp = true;
+        }
+    }
+
+    for (let i = 0; i < count; i++) {
+        const d = cache[i];
+        if (!d || !d.texture || !d.sourceRect) continue;
+        const r = d.sourceRect;
+        if (r.Width !== 40 || r.Height !== 56 || r.X !== 0) continue;
+        const tw = Number(d.texture.Width) || 0, th = Number(d.texture.Height) || 0;
+        if (tw !== 40 || th !== 1120) continue;
+        const h = texHash(d.texture);
+
+        if (legY !== bodyY) {
+            if (r.Y === legY) {
+                flags[i] = true;
+                if (h) knownLegTextures.add(h);
+                continue;
+            }
+            if (r.Y === bodyY) {
+                flags[i] = false;
+                if (h) knownHeadTextures.add(h);
+                continue;
+            }
+        }
+        if (h && knownLegTextures.has(h)) { flags[i] = true; continue; }
+        if (h && knownHeadTextures.has(h)) { flags[i] = false; continue; }
+        if (firstComp >= 0 && secondCompGroup > firstComp && i > firstComp && i < secondCompGroup) {
+            flags[i] = true;
+        }
+    }
+    return flags;
 }
 
 function isWalkBobFrame(frameIdx) {
     return (frameIdx >= 7 && frameIdx <= 9) || (frameIdx >= 14 && frameIdx <= 16);
 }
 
-function savePose(cache, count, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFrameIdx) {
+function savePose(cache, count, legFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFrameIdx) {
     const parts = [];
     const cos = Math.cos(-pRot), sin = Math.sin(-pRot);
     const pBob = isWalkBobFrame(pLegFrameIdx) ? -2 : 0;
@@ -559,7 +576,7 @@ function savePose(cache, count, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFram
             rot -= pRot;
         }
         const relX = px - pScreenX, relY = py - pScreenY;
-        const leg = isLegLayer(d.texture, r.X, r.Y, r.Width, r.Height, relY);
+        const leg = !!legFlags[i];
 
         parts.push({
             tex: d.texture,
@@ -568,7 +585,7 @@ function savePose(cache, count, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFram
             rx: r.X, ry: r.Y, rw: r.Width, rh: r.Height,
             r: c.R, g: c.G, b: c.B, a: c.A,
             rot, ox: o.X, oy: o.Y, sx: z.X, sy: z.Y,
-            effect: Number(d.effect) || 0,
+            effect: d.effect,
             leg,
         });
     }
@@ -577,6 +594,16 @@ function savePose(cache, count, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFram
         if (!slots) { slots = []; poseByState.set(poseState, slots); }
         slots[Math.min(15, Math.floor(poseProgress * 16))] = { parts, angle: poseAngle, facing: poseFacing };
     }
+}
+
+function flipEffectH(eff) {
+    const SE = Effects.SpriteEffects;
+    try {
+        const v = Number(eff.value__);
+        if (v === 1) return SE.None;
+        if (v === 0) return SE.FlipHorizontally;
+    } catch (_) { }
+    return SE.FlipHorizontally;
 }
 
 function drawCloneFromParts(q, parts, srcFacing, cloneLean) {
@@ -592,7 +619,7 @@ function drawCloneFromParts(q, parts, srcFacing, cloneLean) {
         let ox = flip ? (d.rw - d.ox) : d.ox;
         let oy = d.oy;
         let rot = flip ? -d.rot : d.rot;
-        let eff = flip ? (d.effect ^ 1) : d.effect;
+        let eff = flip ? flipEffectH(d.effect) : d.effect;
         let ry = d.leg ? ((q.legFrame || 0) * 56) : d.ry;
 
         if (Math.abs(cloneLean) > 0.001) {
@@ -694,7 +721,7 @@ export function initMonkeyCloneRenderer() {
                 const cache = info.DrawDataCache, count = Number(info.DrawDataCacheCount);
                 if (!cache || !Number.isInteger(count) || count <= 0 || count > 2048) throw new Error('player draw layers unavailable');
 
-                classifyPlayerTextures(p, cache, count);
+                const legFlags = detectLegLayers(p, cache, count);
 
                 const sx = Main.screenPosition.X, sy = Main.screenPosition.Y;
                 const pScreenX = Number(pos.X) + p.width * 0.5 - sx;
@@ -705,7 +732,7 @@ export function initMonkeyCloneRenderer() {
                 const pLegIdx = Math.round((Number(p.legFrame?.Y) || 0) / 56);
 
                 if (clock() - poseTick <= 1 && clock() >= poseTick) {
-                    try { savePose(cache, count, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegIdx); }
+                    try { savePose(cache, count, legFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegIdx); }
                     catch (e) { if (!poseWarned) { poseWarned = true; tl.log('[MonkeyKing] pose capture unavailable: ' + e); } }
                 }
 
@@ -726,7 +753,7 @@ export function initMonkeyCloneRenderer() {
                         rot -= pRot;
                     }
                     const relX = px - pScreenX, relY = py - pScreenY;
-                    const leg = isLegLayer(d.texture, r.X, r.Y, r.Width, r.Height, relY);
+                    const leg = !!legFlags[i];
                     liveParts.push({
                         tex: d.texture,
                         x: relX,
@@ -734,7 +761,7 @@ export function initMonkeyCloneRenderer() {
                         rx: r.X, ry: r.Y, rw: r.Width, rh: r.Height,
                         r: c.R, g: c.G, b: c.B, a: c.A,
                         rot, ox: o.X, oy: o.Y, sx: z.X, sy: z.Y,
-                        effect: Number(d.effect) || 0,
+                        effect: d.effect,
                         leg,
                     });
                 }
