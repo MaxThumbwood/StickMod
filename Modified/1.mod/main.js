@@ -1,6 +1,7 @@
 import { initMonkeyCloneRenderer } from './Content/MonkeyKing/MonkeyClones.js';
 import { InitMonkeyMode } from './Content/MonkeyKing/MonkeyMode.js';
 import { InitMonkeyKingDisguise } from './Content/NPCs/Bosses/MonkeyKingDisguise.js';
+import { InitFnfRhythmUI } from './Content/FNF/FnfRhythmUI.js';
 import { InitBossMusic } from './Content/Systems/BossMusic.js';
 import { RegisterAll } from './Register/RegisterAll.js';
 import { SystemLoader } from './TL/Loaders/SystemLoader.js';
@@ -24,3 +25,4 @@ InitBossMusic();
 initMonkeyCloneRenderer();
 InitMonkeyMode();
 InitMonkeyKingDisguise();
+InitFnfRhythmUI();

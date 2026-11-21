@@ -1,4 +1,6 @@
 import { HakureiGohei } from './../Content/Items/Weapons/Stick/HakureiGohei.js';
+import { BoyfriendMicStick } from './../Content/Items/Weapons/Stick/BoyfriendMicStick.js';
+import { FunkinBoomboxSummon } from './../Content/Items/Consumables/FunkinBoomboxSummon.js';
 import { WeatherChart } from './../Content/Items/Consumables/WeatherChart.js';
 import { WizardChallenge } from './../Content/Items/Consumables/WizardChallenge.js';
 import { ModItem } from './../TL/ModItem.js';
@@ -149,5 +151,7 @@ export function RegisterItems() {
     ModItem.register(MoonBroochSummon);
     ModItem.register(WizardChallenge);
     ModItem.register(WeatherChart);
+    ModItem.register(FunkinBoomboxSummon);
     ModItem.register(HakureiGohei);
+    ModItem.register(BoyfriendMicStick);
 }

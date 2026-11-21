@@ -96,11 +96,13 @@ export const CODEX_CATEGORIES = [
         ["ClimaTactStick", "Guaranteed drop from Nami - One Piece"],
         ["PowerPoleStick", "Guaranteed drop from Kid Goku. Craft a Four-Star Dragon Ball at a Mythril Anvil to summon him in Hardmode."],
         ["MonkeyKingStaff", "Guaranteed drop from the Monkey King. After defeating any mechanical boss, vanilla critters have a 1 in 200 chance to be the Monkey King in disguise (look for a golden tail, golden crown, or golden eyes) - strike or try to catch it to begin the fight."],
+        ["BoyfriendMicStick", "Guaranteed drop from Boyfriend (FNF). Craft a Funkin' Boombox at an Anvil and clear Final Stretch with ZERO misses (any miss ends the challenge)."],
         ["HakureiGohei", "Currently unobtainable (planned for a future update)."],
     ] },
     { key: 'BossSummons', title: 'Boss summons', stage: 'boss', kind: 'summon', items: [
         ["MoonBroochSummon", "Craft at an Iron / Lead Anvil from 3 Fallen Stars and 2 Moonglow. Summons Sailor Moon (Pre-Hardmode)."],
         ["WizardChallenge", "Craft at an Iron / Lead Anvil from 1 Book and 10 Fallen Stars. Summons Dumbledore (Pre-Hardmode)."],
+        ["FunkinBoomboxSummon", "Craft at an Iron / Lead Anvil from 10 Wood, 5 Iron / Lead Bars, and 5 Fallen Stars. Summons Boyfriend for a 0-miss Final Stretch FNF rhythm duel."],
         ["WeatherChart", "Craft at a Mythril / Orichalcum Anvil from 10 Rain Clouds and 5 Souls of Flight. Summons Nami (Hardmode)."],
         ["FourStarSummon", "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode)."],
     ] },
