@@ -1,0 +1,40 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Stick Weapons Mod — Terraria Mobile Mod
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Creator:   Maxthumbwood
+  Platform:  Terraria Mobile
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ACKNOWLEDGEMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The TL framework used in this mod (the TL folder) comes
+  from the TL Pro ExampleMod by GST378 and Animatak_, which
+  is based on tModLoader. Parts of the mod were also built
+  upon patterns and groundwork laid by other members of the
+  Terraria Mobile modding community. Credit goes to those
+  creators whose open work made this possible.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LICENSE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  © Maxthumbwood. All rights reserved.
+
+  You are welcome to use this mod for personal gameplay
+  and share it freely, as long as credit is given to
+  Maxthumbwood as the original creator.
+
+  Please do not redistribute this mod under a different
+  name or claim it as your own work.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  DISCLAIMER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  This is a fan-made mod and is not affiliated with
+  Re-Logic or 505 Games. Terraria is a trademark of
+  Re-Logic.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
