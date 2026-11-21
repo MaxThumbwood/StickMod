@@ -1,0 +1,20 @@
+import { MonkeyElementPlayer, MonkeyFreezeGlobal } from './../Content/MonkeyKing/MonkeyElements.js';
+import { MonkeyClonePlayer } from './../Content/MonkeyKing/MonkeyClones.js';
+import { MonkeyUIInput } from './../Content/MonkeyKing/MonkeyMode.js';
+import { GlobalLoot } from './../TL/GlobalLoot.js';
+import { GlobalNPC } from './../TL/GlobalNPC.js';
+
+import { StickLoot } from './../Content/Global/StickLoot.js';
+import { StickShop } from './../Content/Global/StickShop.js';
+import { CodexInputBlock } from './../Content/Global/CodexInputBlock.js';
+import { ModPlayer } from './../TL/ModPlayer.js';
+
+export function RegisterGlobal() {
+    GlobalLoot.register(StickLoot);
+    GlobalNPC.register(StickShop);
+    ModPlayer.register(CodexInputBlock);
+    ModPlayer.register(MonkeyClonePlayer);
+    ModPlayer.register(MonkeyUIInput);
+    ModPlayer.register(MonkeyElementPlayer);
+    GlobalNPC.register(MonkeyFreezeGlobal);
+}
