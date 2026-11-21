@@ -2,6 +2,7 @@ import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModNPC } from './../../TL/ModNPC.js';
 import { ModSystem } from './../../TL/ModSystem.js';
 import { fxTexture } from './../Sticks/StickFX.js';
+import { setFnfPlayerCapture, drawFnfPlayerAt } from './../MonkeyKing/MonkeyClones.js';
 import { FINAL_STRETCH_META, FINAL_STRETCH_PLAYER, FINAL_STRETCH_ENEMY } from './FinalStretchChart.js';
 
 const { Main, Utils } = Terraria;
@@ -20,6 +21,7 @@ const LayoutCalculator = NC('', 'LayoutCalculator');
 const XMatrix = NC('Microsoft.Xna.Framework', 'Matrix');
 const SpriteSortMode = NC('Microsoft.Xna.Framework.Graphics', 'SpriteSortMode');
 const XNAUnityRunner = NC('', 'XNAUnityRunner');
+const UnityScreen = NC('UnityEngine', 'Screen');
 const Keyboard = NC('Microsoft.Xna.Framework.Input', 'Keyboard');
 const Keys = NC('Microsoft.Xna.Framework.Input', 'Keys');
 
@@ -204,7 +206,8 @@ const state = {
     wasMouseDown: false,
     prevKeys: [false, false, false, false],
     prevEsc: false,
-    yFlipped: null, // auto-calibrated against Main.mouseY
+    xScaleMode: null, // 'screen' | 'direct' auto-calibrated against Main.mouseX
+    yFlipped: null,   // auto-calibrated against Main.mouseY
     armedResultTap: false,
     wasAnyTouchDown: true,
     tick: 0,
@@ -244,6 +247,8 @@ function resetChartState() {
     state.plPose = 0; state.plPoseTimer = 0;
     state.touchMap.clear();
     state.prevKeys = [false, false, false, false];
+    state.xScaleMode = null;
+    state.yFlipped = null;
     state.armedResultTap = false;
     state.wasAnyTouchDown = true;
 }
@@ -261,6 +266,7 @@ export function startFnfDuel(bossWhoAmI = -1, onResult = null) {
     state.audioStarted = false;
     state.lastCountdownBeat = 4;
 
+    setFnfPlayerCapture(true);
     audioApi = createAudioPlayer(FINAL_STRETCH_META.audioPath);
 
     const v = vControls();
@@ -274,6 +280,7 @@ export function startFnfDuel(bossWhoAmI = -1, onResult = null) {
 export function abortFnfDuel(notifyFail = false) {
     if (!state.active) return;
     stopAudio();
+    setFnfPlayerCapture(false);
     const cb = state.onResult, alreadySent = state.resultSent;
     state.active = false;
     state.phase = 'idle';
@@ -428,36 +435,32 @@ function onLanePress(lane) {
 
 // ---------------- Coordinate Mapping & Multi-Touch Polling ----------------
 function cursorToUI(rawX, rawY, sw, sh) {
-    // 1. Try XNAUnityRunner's native real-screen -> UI conversion first
+    // Cursor.Position is in raw physical Unity screen pixels [0..ScreenWidth, 0..ScreenHeight].
+    // Map directly onto our unscaled InterfaceScaleType.None canvas [0..sw, 0..sh] so all 4 lanes
+    // cover exact 25% quarters (0-25%, 25-50%, 50-75%, 75-100%) regardless of Main.UIScale!
+    let rw = sw, rh = sh;
     try {
-        if (XNAUnityRunner && XNAUnityRunner.AdjustRealScreenForUI) {
-            const v = XNAUnityRunner.AdjustRealScreenForUI(Vector2.new(rawX, rawY));
-            const vx = Number(v.X), vy = Number(v.Y);
-            if (Number.isFinite(vx) && Number.isFinite(vy)) {
-                // Verify Y orientation once when single-touch mouse matches
-                if (state.yFlipped === null && Main.mouseLeft) {
-                    const my = Number(Main.mouseY) || 0;
-                    state.yFlipped = Math.abs((sh - vy) - my) + 20 < Math.abs(vy - my);
-                }
-                return { x: vx, y: state.yFlipped ? (sh - vy) : vy };
-            }
+        const w = Number(XNAUnityRunner?.ScreenWidth), h = Number(XNAUnityRunner?.ScreenHeight);
+        if (w > 0 && h > 0) { rw = w; rh = h; }
+        else {
+            const uw = Number(UnityScreen?.width), uh = Number(UnityScreen?.height);
+            if (uw > 0 && uh > 0) { rw = uw; rh = uh; }
         }
     } catch (_) { }
 
-    // 2. Fallback scaling using ScreenWidth/ScreenHeight
-    let rw = sw, rh = sh;
-    try {
-        const w = Number(XNAUnityRunner?.ScreenWidth);
-        const h = Number(XNAUnityRunner?.ScreenHeight);
-        if (w > 0 && h > 0) { rw = w; rh = h; }
-    } catch (_) { }
     const ux = (rawX / Math.max(1, rw)) * sw;
     const uyRaw = (rawY / Math.max(1, rh)) * sh;
+
     if (state.yFlipped === null && Main.mouseLeft) {
         const my = Number(Main.mouseY) || 0;
-        state.yFlipped = Math.abs((sh - uyRaw) - my) + 20 < Math.abs(uyRaw - my);
+        if (Math.abs(my - sh * 0.5) > sh * 0.15) {
+            state.yFlipped = Math.abs((sh - uyRaw) - my) + 20 < Math.abs(uyRaw - my);
+        }
     }
-    return { x: ux, y: state.yFlipped ? (sh - uyRaw) : uyRaw };
+    return {
+        x: Math.max(0, Math.min(sw - 1, ux)),
+        y: Math.max(0, Math.min(sh - 1, state.yFlipped ? (sh - uyRaw) : uyRaw)),
+    };
 }
 
 function insideBox(px, py, b) {
@@ -488,27 +491,30 @@ function pollInputs() {
     const sw = Math.max(320, Number(Main.screenWidth) || 960);
     const sh = Math.max(200, Number(Main.screenHeight) || 540);
 
-    // Collect all active touch pointers (multi-touch via CursorManager + mouse fallback)
+    // Collect all active touch pointers from raw CursorManager.
+    // IMPORTANT: When CursorManager exists (mobile), NEVER fall back to Main.mouseLeft when all fingers lift,
+    // because Main.mouseLeft can stay latched true for extra frames after TouchPhase.Ended!
     const pointers = [];
-    let gotCursors = false;
+    let hasCursorMgr = false;
     try {
         const cm = CursorManager && CursorManager.Instance;
         if (cm) {
+            hasCursorMgr = true;
             const n = Math.min(16, Number(cm.GetNumCursors()) || 0);
             for (let i = 0; i < n; i++) {
                 const c = cm.GetCursor(i);
-                if (!c || c.Dead || !c.Down) continue;
-                gotCursors = true;
+                if (!c || c.Dead || c.Ignore || !c.Down) continue;
                 const pos = c.Position;
                 const rx = Number(pos?.x ?? pos?.X ?? 0);
                 const ry = Number(pos?.y ?? pos?.Y ?? 0);
                 const pt = cursorToUI(rx, ry, sw, sh);
-                pointers.push({ id: Number(c.Id) || (i + 1), x: pt.x, y: pt.y });
+                const cid = Number(c.Id);
+                pointers.push({ id: Number.isFinite(cid) ? cid : (1000 + i), x: pt.x, y: pt.y });
             }
         }
     } catch (_) { }
 
-    if (!gotCursors) {
+    if (!hasCursorMgr) {
         try {
             if (Main.mouseLeft) {
                 pointers.push({ id: -1, x: Number(Main.mouseX) || 0, y: Number(Main.mouseY) || 0 });
@@ -553,7 +559,6 @@ function pollInputs() {
     if (state.phase === 'paused') {
         const anyDown = pointers.length > 0;
         if (anyDown && !state.wasAnyTouchDown) {
-            // Check both primary pointer and Main.mouseX/mouseY so UI taps never miss
             const tapPts = [...pointers];
             try { if (Main.mouseLeft) tapPts.push({ x: Number(Main.mouseX) || 0, y: Number(Main.mouseY) || 0 }); } catch (_) { }
             for (const b of state.menuButtons) {
@@ -578,7 +583,7 @@ function pollInputs() {
         if (!prev) {
             // Newly pressed finger!
             const hitPause = insideBox(pt.x, pt.y, state.pauseBtnBounds) ||
-                (pointers.length === 1 && Main.mouseLeft && insideBox(Number(Main.mouseX) || 0, Number(Main.mouseY) || 0, state.pauseBtnBounds));
+                (!hasCursorMgr && pointers.length === 1 && Main.mouseLeft && insideBox(Number(Main.mouseX) || 0, Number(Main.mouseY) || 0, state.pauseBtnBounds));
             if (hitPause) {
                 state.touchMap.set(pt.id, { lane: -1, isPause: true });
                 pauseTapped = true;
@@ -589,12 +594,12 @@ function pollInputs() {
                 onLanePress(lane);
             }
         } else if (!prev.isPause) {
-            // Keep finger locked to its pressed lane (prevents accidental slide drift while holding)
+            // Keep finger locked to its pressed lane while held
             if (prev.lane >= 0 && prev.lane <= 3) held[prev.lane] = true;
         }
     }
 
-    // Remove lifted fingers
+    // Immediately remove any lifted fingers
     for (const id of Array.from(state.touchMap.keys())) {
         if (!seenIds.has(id)) state.touchMap.delete(id);
     }
@@ -605,6 +610,10 @@ function pollInputs() {
         state.prevKeys[l] = keyDown[l];
     }
 
+    // Immediately turn off lane highlight the moment a finger lifts!
+    for (let l = 0; l < 4; l++) {
+        if (!held[l]) state.laneFlash[l] = 0;
+    }
     state.laneHeld = held;
     if (pauseTapped) togglePause();
 }
@@ -632,11 +641,11 @@ function updateRhythm() {
         return;
     }
 
-    // Decay visual timers
+    // Decay visual timers (instant stop on column highlight when finger releases!)
     for (let l = 0; l < 4; l++) {
-        state.laneFlash[l] = state.laneHeld[l] ? Math.max(0.55, state.laneFlash[l] * 0.92) : state.laneFlash[l] * 0.84;
-        state.lanePop[l] *= 0.82;
-        state.cpuPop[l] *= 0.84;
+        state.laneFlash[l] = state.laneHeld[l] ? 1.0 : 0;
+        state.lanePop[l] *= state.laneHeld[l] ? 0.72 : 0.55;
+        state.cpuPop[l] *= 0.78;
     }
     if (state.judgeTimer > 0) state.judgeTimer--;
     if (state.bfPoseTimer > 0) {
@@ -874,51 +883,57 @@ function drawFnfScreen() {
         fillRect(0, playTop, sw, playH, Color.new(12, 74, 92, 185));
     }
 
-    // 2. Animated Boyfriend & Challenger Characters behind the translucent lanes (beat-bopping!)
+    // 2. Animated Boyfriend (Left) vs. Actual Terraria Player (Right) behind the translucent lanes!
     const posBeatMs = ((state.songMs % BEAT_MS) + BEAT_MS) % BEAT_MS;
     const beatFrac = posBeatMs / BEAT_MS;
     const beatBounce = Math.max(0, 1 - beatFrac * 2.8);
+    const charY = playTop + playH * 0.78;
+    const bfScale = Math.max(1.2, Math.min(2.5, playH / 168));
+    const squashX = 1 + beatBounce * 0.045;
+    const squashY = 1 - beatBounce * 0.045;
+
     try {
         const bfType = ModNPC.getTypeByName('BoyfriendBoss');
         const bfTex = bfType ? Terraria.GameContent.TextureAssets.Npc[bfType]?.Value : null;
         if (bfTex) {
             const idleFrame = ((Math.floor(state.songMs / (BEAT_MS * 0.5)) % 4) + 4) % 4;
-            const charScale = Math.max(1.2, Math.min(2.6, playH / 165));
-            const charY = playTop + playH * 0.78;
-
-            // Left character: Boyfriend (opponent CPU side, facing right, singing CPU chart!)
             const lf = state.bfPoseTimer > 0 ? state.bfPose : idleFrame;
-            const lSquashX = 1 + beatBounce * 0.05;
-            const lSquashY = 1 - beatBounce * 0.05;
             Main.spriteBatch[DRAW_SRC](
                 bfTex,
-                Vector2.new(sw * 0.28, charY),
+                Vector2.new(sw * 0.27, charY),
                 Rectangle.new(0, lf * 112, 96, 112),
-                Color.new(245, 250, 255, 235),
+                Color.new(245, 250, 255, 238),
                 0,
                 Vector2.new(48, 95),
-                Vector2.new(charScale * lSquashX, charScale * lSquashY),
+                Vector2.new(bfScale * squashX, bfScale * squashY),
                 Effects.SpriteEffects.None,
                 0
             );
-
-            // Right character: Player Rhythm Echo (tinted vibrant cyan-white, facing left, reacting to YOUR hits!)
-            const rf = state.plPoseTimer > 0 ? state.plPose : idleFrame;
-            const plTint = state.phase === 'failed'
-                ? Color.new(255, 120, 140, 220)
-                : Color.new(180, 248, 255, 235);
-            Main.spriteBatch[DRAW_SRC](
-                bfTex,
-                Vector2.new(sw * 0.67, charY),
-                Rectangle.new(0, rf * 112, 96, 112),
-                plTint,
-                0,
-                Vector2.new(48, 95),
-                Vector2.new(charScale * lSquashX, charScale * lSquashY),
-                Effects.SpriteEffects.FlipHorizontally,
-                0
-            );
         }
+    } catch (_) { }
+
+    // Right character: Your ACTUAL Terraria Player (with armor/vanity/hair) facing LEFT toward Boyfriend!
+    try {
+        const plScale = Math.max(1.5, Math.min(3.1, playH / 128));
+        let pDx = 0, pDy = 0, pSx = squashX, pSy = squashY, pTilt = 0;
+        if (state.plPoseTimer > 0) {
+            const k = Math.min(1, state.plPoseTimer / 14);
+            if (state.plPose === 4) { pDx = -10 * k; pTilt = -0.14 * k; }              // LEFT
+            else if (state.plPose === 5) { pDy = 7 * k; pSx *= 1 + 0.14 * k; pSy *= 1 - 0.16 * k; } // DOWN
+            else if (state.plPose === 6) { pDy = -9 * k; pSx *= 1 - 0.10 * k; pSy *= 1 + 0.14 * k; } // UP
+            else if (state.plPose === 7) { pDx = 10 * k; pTilt = 0.14 * k; }           // RIGHT
+            else if (state.plPose === 8) { pDy = -6 * k; }                             // VICTORY
+            else if (state.plPose === 9) { pDx = Math.sin(state.tick * 1.4) * 5; }     // MISS
+        }
+        drawFnfPlayerAt(
+            sw * 0.67 + pDx,
+            charY + pDy,
+            plScale * pSx,
+            plScale * pSy,
+            pTilt,
+            -1, // face LEFT toward Boyfriend!
+            state.phase === 'failed'
+        );
     } catch (_) { }
 
     // 3. Four Full-Height Translucent Vertical Touch Boxes (LEFT | DOWN | UP | RIGHT)
@@ -926,22 +941,21 @@ function drawFnfScreen() {
     for (let i = 0; i < 4; i++) {
         const cx0 = Math.floor(i * colW);
         const cw = Math.ceil(colW);
-        // Subtle base glass tint + bright highlight when pressed/held
-        fillRect(cx0, playTop, cw, playH, Color.new(10, 74, 88, 72));
-        if (state.laneFlash[i] > 0.03) {
+        // Subtle base glass tint + crisp low-glow highlight ONLY while held (immediately off on release!)
+        fillRect(cx0, playTop, cw, playH, Color.new(10, 74, 88, 64));
+        if (state.laneHeld[i]) {
             const [r, g, b] = LANE_RGB[i];
-            const a = Math.round(Math.min(1, state.laneFlash[i]) * 88);
-            fillRect(cx0 + 1, playTop, cw - 2, playH, Color.new(r, g, b, a));
+            fillRect(cx0 + 1, playTop, cw - 2, playH, Color.new(r, g, b, 22));
         }
         // Vertical lane divider line
         if (i > 0) {
-            fillRect(cx0 - 1, playTop, 2, playH, Color.new(210, 245, 255, 155));
+            fillRect(cx0 - 1, playTop, 2, playH, Color.new(210, 245, 255, 145));
         }
         // Bottom corner lane hint matching screenshot
         queueText(LANE_NAMES[i], cx0 + (i < 2 ? 12 : cw - 48), sh - 22, Color.new(195, 235, 245, 175), 0.56, false);
     }
     // Top Playfield border line
-    fillRect(0, playTop, sw, 2, Color.new(175, 242, 255, 190));
+    fillRect(0, playTop, sw, 2, Color.new(175, 242, 255, 185));
 
     // 4. Minimal Circle Receptors & Scrolling Notes
     const recTex = fxTexture('FnfCircleReceptor');
@@ -968,11 +982,11 @@ function drawFnfScreen() {
 
     for (let l = 0; l < 4; l++) {
         const rx = cpuStartX + l * cpuGap;
-        const pop = 1 + state.cpuPop[l] * 0.22;
+        const pop = 1 + state.cpuPop[l] * 0.16;
         const sz = cpuSize * pop;
-        if (state.cpuPop[l] > 0.08 && glowTex) {
+        if (state.cpuPop[l] > 0.12 && glowTex) {
             const [r, g, b] = LANE_RGB[l];
-            drawTexRect(glowTex, rx - sz * 0.85, cpuHitY - sz * 0.85, sz * 1.7, sz * 1.7, Color.new(r, g, b, Math.round(170 * state.cpuPop[l])));
+            drawTexRect(glowTex, rx - sz * 0.66, cpuHitY - sz * 0.66, sz * 1.32, sz * 1.32, Color.new(r, g, b, Math.round(65 * state.cpuPop[l])));
         }
         drawTexRect(recTex, rx - sz * 0.5, cpuHitY - sz * 0.5, sz, sz, Color.new(235, 242, 255, 230));
     }
@@ -999,16 +1013,16 @@ function drawFnfScreen() {
     // 4B. Player Centered Minimal Circle Receptors (Middle Scroll!)
     for (let l = 0; l < 4; l++) {
         const rx = recStartX + l * recGap;
-        const pop = 1 + state.lanePop[l] * 0.14 + (state.laneHeld[l] ? 0.06 : 0);
+        const pop = 1 + state.lanePop[l] * 0.10 + (state.laneHeld[l] ? 0.04 : 0);
         const sz = recSize * pop;
         const [r, g, b] = LANE_RGB[l];
 
-        if ((state.lanePop[l] > 0.06 || state.laneHeld[l]) && glowTex) {
-            const ga = Math.min(1, state.lanePop[l] * 0.8 + (state.laneHeld[l] ? 0.45 : 0));
-            drawTexRect(glowTex, rx - sz * 0.9, hitY - sz * 0.9, sz * 1.8, sz * 1.8, Color.new(r, g, b, Math.round(190 * ga)));
+        if ((state.lanePop[l] > 0.12 || state.laneHeld[l]) && glowTex) {
+            const ga = Math.min(1, state.lanePop[l] * 0.55 + (state.laneHeld[l] ? 0.30 : 0));
+            drawTexRect(glowTex, rx - sz * 0.64, hitY - sz * 0.64, sz * 1.28, sz * 1.28, Color.new(r, g, b, Math.round(58 * ga)));
         }
         const recTint = state.laneHeld[l]
-            ? Color.new(Math.min(255, r + 60), Math.min(255, g + 60), Math.min(255, b + 60), 255)
+            ? Color.new(Math.min(255, Math.round(190 + r * 0.25)), Math.min(255, Math.round(190 + g * 0.25)), Math.min(255, Math.round(190 + b * 0.25)), 255)
             : Color.new(255, 255, 255, 245);
         drawTexRect(recTex, rx - sz * 0.5, hitY - sz * 0.5, sz, sz, recTint);
         queueText(LANE_NAMES[l], rx, hitY + recSize * 0.72, Color.new(210, 232, 245, 210), 0.55, true);
@@ -1024,8 +1038,8 @@ function drawFnfScreen() {
         const tailTop = Math.max(playTop + 4, hitY - endDt * pxPerMs);
         const hw = Math.max(8, Math.round(recSize * 0.3));
         const [r, g, b] = LANE_RGB[l];
-        fillRect(rx - hw * 0.5, tailTop, hw, Math.max(0, hitY - tailTop), Color.new(r, g, b, 210));
-        drawTexRect(capTex, rx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(255, 255, 255, 230));
+        fillRect(rx - hw * 0.5, tailTop, hw, Math.max(0, hitY - tailTop), Color.new(r, g, b, 200));
+        drawTexRect(capTex, rx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(255, 255, 255, 225));
     }
 
     // 4D. Incoming Player Minimal Circle Notes (Downscroll into Centered Receptors!)
@@ -1044,9 +1058,9 @@ function drawFnfScreen() {
             const tailBot = Math.min(sh, ny);
             if (tailBot > playTop + 2 && tailTop < sh) {
                 const hw = Math.max(8, Math.round(recSize * 0.3));
-                fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, tailBot - tailTop), Color.new(r, g, b, 185));
+                fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, tailBot - tailTop), Color.new(r, g, b, 175));
                 if (tailTop > playTop + 4) {
-                    drawTexRect(capTex, nx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(r, g, b, 225));
+                    drawTexRect(capTex, nx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(r, g, b, 215));
                 }
             }
         }
@@ -1054,7 +1068,7 @@ function drawFnfScreen() {
         if (ny < playTop - recSize * 0.4 || ny > sh + recSize * 0.5) continue;
         const ns = recSize * 0.94;
         if (glowTex) {
-            drawTexRect(glowTex, nx - ns * 0.78, ny - ns * 0.78, ns * 1.56, ns * 1.56, Color.new(r, g, b, 110));
+            drawTexRect(glowTex, nx - ns * 0.60, ny - ns * 0.60, ns * 1.20, ns * 1.20, Color.new(r, g, b, 36));
         }
         drawTexRect(noteTex, nx - ns * 0.5, ny - ns * 0.5, ns, ns, Color.new(r, g, b, 255));
     }
