@@ -472,7 +472,8 @@
         "ReimuOfuda": "Ofuda",
         "ReimuBarrier": "Evil-Sealing Circle",
         "ReimuYinYang": "Yin-Yang Orb",
-        "ReimuFantasyOrb": "Fantasy Seal"
+        "ReimuFantasyOrb": "Fantasy Seal",
+        "MonkeyBossProj": "Golpe do Rei Macaco"
     },
     "BuffName": {
         "GazeCooldown": "Recarga da Investida de Cthulhu",
@@ -499,7 +500,8 @@
         "KidGokuBoss": "Goku criança",
         "SailorMoonBoss": "Sailor Moon",
         "DumbledoreBoss": "Dumbledore",
-        "NamiBoss": "Nami"
+        "NamiBoss": "Nami",
+        "MonkeyKingBoss": "Rei Macaco"
     },
     "Bestiary": {
         "Stickwright": "Uma entalhadora que jura que qualquer bastão vence qualquer espada. Vende empunhaduras, enrolados e amuletos que só quem usa bastões aproveita, e sabe onde encontrar cada bastão do mundo."
@@ -701,7 +703,7 @@
             "ElderWandStick": "Dumbledore deixa ao ser derrotado",
             "ClimaTactStick": "Obtido garantidamente de Nami - One Piece",
             "PowerPoleStick": "Recompensa garantida de Goku criança. Fabrique uma Esfera do Dragão de Quatro Estrelas na Bigorna de Mithril para invocá-lo no Modo Difícil.",
-            "MonkeyKingStaff": "Atualmente inobtível (planejado para uma atualização futura).",
+            "MonkeyKingStaff": "Drop garantido do Rei Macaco. Após derrotar qualquer chefe mecânico, criaturas comuns têm 1 em 200 de chance de ser o Rei Macaco disfarçado (procure uma cauda dourada, coroa dourada ou olhos dourados) - acerte-o ou tente capturá-lo para iniciar a luta.",
             "HakureiGohei": "Atualmente inobtível (planejado para uma atualização futura).",
             "MoonBroochSummon": "Crie em uma Bigorna de Ferro / Chumbo com 3 Estrelas Cadentes e 2 Brilhos da Lua. Invoca Sailor Moon (Pré-Hardmode).",
             "WizardChallenge": "Crie em uma Bigorna de Ferro / Chumbo com 1 Livro e 10 Estrelas Cadentes. Invoca Dumbledore (Pré-Hardmode).",
@@ -731,6 +733,12 @@
         "Name": "NAMI",
         "Line1": "Sou Nami, a navegadora!",
         "Line2": "Pronto para uma mudança no clima?",
+        "Tap": "Toque para continuar"
+    },
+    "MonkeyKingIntro": {
+        "Name": "REI MACACO",
+        "Line1": "Heh! Olhos afiados, mortal - você enxergou minhas 72 Transformações!",
+        "Line2": "Venha então! Mostre ao Grande Sábio se é digno do Ruyi Jingu Bang!",
         "Tap": "Toque para continuar"
     }
 }

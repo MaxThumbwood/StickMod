@@ -472,7 +472,8 @@
         "ReimuOfuda": "Ofuda",
         "ReimuBarrier": "Evil-Sealing Circle",
         "ReimuYinYang": "Yin-Yang Orb",
-        "ReimuFantasyOrb": "Fantasy Seal"
+        "ReimuFantasyOrb": "Fantasy Seal",
+        "MonkeyBossProj": "Golpe del Rey Mono"
     },
     "BuffName": {
         "GazeCooldown": "Recarga del embiste de Cthulhu",
@@ -499,7 +500,8 @@
         "KidGokuBoss": "Goku niño",
         "SailorMoonBoss": "Sailor Moon",
         "DumbledoreBoss": "Dumbledore",
-        "NamiBoss": "Nami"
+        "NamiBoss": "Nami",
+        "MonkeyKingBoss": "Rey Mono"
     },
     "Bestiary": {
         "Stickwright": "Una talladora que jura que cualquier palo puede vencer a cualquier espada. Vende empuñaduras, vendajes y amuletos que solo puede usar quien empuña un palo, y sabe dónde encontrar cada palo del mundo."
@@ -701,7 +703,7 @@
             "ElderWandStick": "Lo suelta Dumbledore",
             "ClimaTactStick": "Botín garantizado de Nami - One Piece",
             "PowerPoleStick": "Objeto garantizado de Goku niño. Fabrica una Bola de Dragón de Cuatro Estrellas en un yunque de mithril para invocarlo en modo difícil.",
-            "MonkeyKingStaff": "Actualmente no se puede obtener (previsto para una futura actualización).",
+            "MonkeyKingStaff": "Botín garantizado del Rey Mono. Tras derrotar a cualquier jefe mecánico, las criaturas comunes tienen 1 entre 200 de probabilidad de ser el Rey Mono disfrazado (busca una cola dorada, una corona dorada o unos ojos dorados): golpéalo o intenta atraparlo para iniciar el combate.",
             "HakureiGohei": "Actualmente no se puede obtener (previsto para una futura actualización).",
             "MoonBroochSummon": "Fabrícalo en un yunque de hierro / plomo con 3 estrellas caídas y 2 luzlunas. Invoca a Sailor Moon (Prehardmode).",
             "WizardChallenge": "Fabrícalo en un yunque de hierro / plomo con 1 libro y 10 estrellas caídas. Invoca a Dumbledore (Prehardmode).",
@@ -731,6 +733,12 @@
         "Name": "NAMI",
         "Line1": "¡Soy Nami, la navegante!",
         "Line2": "¿Listo para un cambio de tiempo?",
+        "Tap": "Toca para continuar"
+    },
+    "MonkeyKingIntro": {
+        "Name": "REY MONO",
+        "Line1": "¡Je! ¡Buenos ojos, mortal! ¡Viste a través de mis 72 Transformaciones!",
+        "Line2": "¡Ven entonces! ¡Demuestra al Gran Sabio si eres digno del Ruyi Jingu Bang!",
         "Tap": "Toca para continuar"
     }
 }

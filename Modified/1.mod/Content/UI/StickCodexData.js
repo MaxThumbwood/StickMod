@@ -95,7 +95,7 @@ export const CODEX_CATEGORIES = [
         ["ElderWandStick", "Dropped by Dumbledore - Harry Potter"],
         ["ClimaTactStick", "Guaranteed drop from Nami - One Piece"],
         ["PowerPoleStick", "Guaranteed drop from Kid Goku. Craft a Four-Star Dragon Ball at a Mythril Anvil to summon him in Hardmode."],
-        ["MonkeyKingStaff", "Currently unobtainable (planned for a future update)."],
+        ["MonkeyKingStaff", "Guaranteed drop from the Monkey King. After defeating any mechanical boss, vanilla critters have a 1 in 200 chance to be the Monkey King in disguise (look for a golden tail, golden crown, or golden eyes) - strike or try to catch it to begin the fight."],
         ["HakureiGohei", "Currently unobtainable (planned for a future update)."],
     ] },
     { key: 'BossSummons', title: 'Boss summons', stage: 'boss', kind: 'summon', items: [

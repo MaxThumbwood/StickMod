@@ -1,6 +1,7 @@
 import { MonkeyElementPlayer, MonkeyFreezeGlobal } from './../Content/MonkeyKing/MonkeyElements.js';
 import { MonkeyClonePlayer } from './../Content/MonkeyKing/MonkeyClones.js';
 import { MonkeyUIInput } from './../Content/MonkeyKing/MonkeyMode.js';
+import { MonkeyKingDisguiseGlobal } from './../Content/NPCs/Bosses/MonkeyKingDisguise.js';
 import { GlobalLoot } from './../TL/GlobalLoot.js';
 import { GlobalNPC } from './../TL/GlobalNPC.js';
 import { GlobalProjectile } from './../TL/GlobalProjectile.js';
@@ -20,4 +21,5 @@ export function RegisterGlobal() {
     ModPlayer.register(MonkeyUIInput);
     ModPlayer.register(MonkeyElementPlayer);
     GlobalNPC.register(MonkeyFreezeGlobal);
+    GlobalNPC.register(MonkeyKingDisguiseGlobal);
 }
