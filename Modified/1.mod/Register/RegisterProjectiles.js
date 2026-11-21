@@ -175,6 +175,7 @@ import { MoonBossBeam } from './../Content/Projectiles/Bosses/MoonBossBeam.js';
 import { GokuKiBlast } from './../Content/Projectiles/Bosses/GokuKiBlast.js';
 import { PowerPoleThrust } from './../Content/Projectiles/Bosses/PowerPoleThrust.js';
 import { MonkeyBossProj } from './../Content/Projectiles/Bosses/MonkeyBossProj.js';
+import { BoyfriendMicStickProjectile, FnfSoundNote } from './../Content/Projectiles/Stick/Legendary/BoyfriendMicStickProjectile.js';
 
 export function RegisterProjectiles() {
     ModProjectile.register(WoodenStickProjectile);
@@ -359,4 +360,6 @@ export function RegisterProjectiles() {
     ModProjectile.register(ReimuBarrier);
     ModProjectile.register(ReimuYinYang);
     ModProjectile.register(ReimuFantasyOrb);
+    ModProjectile.register(BoyfriendMicStickProjectile);
+    ModProjectile.register(FnfSoundNote);
 }

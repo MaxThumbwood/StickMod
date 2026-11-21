@@ -6,6 +6,7 @@ import { sailorFightReady } from './../NPCs/Bosses/SailorMoonBoss.js';
 import { dumbledoreFightReady } from './../NPCs/Bosses/DumbledoreBoss.js';
 import { namiFightReady } from './../NPCs/Bosses/NamiBoss.js';
 import { monkeyFightReady } from './../NPCs/Bosses/MonkeyKingBoss.js';
+import { isFnfDuelActive } from './../FNF/FnfRhythmUI.js';
 const { Main } = Terraria;
 const entries = [
  { name:'KidGokuBoss', path:'Audio/Bosses/KidGoku.mp3', ready:gokuFightReady, fallback:'Boss3' },
@@ -55,6 +56,7 @@ function muteVanillaMusic(){
  try{
   const p=Main.LocalPlayer;
   if(Main.gameMenu||Main.netMode!==0||!p||!p.active||p.dead)return false;
+  if(isFnfDuelActive())return true;
   if(current&&current.fallback)return false;
   for(let i=0;i<Main.maxNPCs;i++){
    const n=Main.npc[i];if(!n||!n.active||n.life<=0)continue;
@@ -72,7 +74,7 @@ function fallback(c,e){
 export function updateBossMusic(){
  try{
   const local=Main.LocalPlayer;
-  if(Main.gameMenu||Main.netMode!==0||!local||!local.active||local.dead){stopBossMusic();return;}
+  if(Main.gameMenu||Main.netMode!==0||!local||!local.active||local.dead||isFnfDuelActive()){stopBossMusic();return;}
   const found=findBoss();if(!found){stopBossMusic();return;}
   if(current&&(current.id!==found.n.whoAmI||current.entry!==found.entry))stopBossMusic();
   const paused=!!Main.gamePaused||!!Main.gameInactive;

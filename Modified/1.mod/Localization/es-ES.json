@@ -114,7 +114,9 @@
         "WizardChallenge": "Desafío del mago",
         "WeatherChart": "Mapa del tiempo",
         "MonkeyKingStaff": "Ruyi Jingu Bang",
-        "HakureiGohei": "Hakurei Gohei"
+        "HakureiGohei": "Hakurei Gohei",
+        "FunkinBoomboxSummon": "Radiocasette Funkin'",
+        "BoyfriendMicStick": "Bastón Micrófono Funkin'"
     },
     "ItemTooltip": {
         "WoodenStick": "[Palo] Subclase cuerpo a cuerpo\nToque: combo de Estocada, Golpe, Estocada\nMantén y suelta: golpe amplio\nMantén más tiempo: hazlo girar y suelta para un golpe fuerte",
@@ -231,7 +233,9 @@
         "WizardChallenge": "Invoca a Dumbledore para un duelo amistoso\nConsumible; solo un jugador",
         "WeatherChart": "Invoca a Nami\nSolo para un jugador",
         "MonkeyKingStaff": "[Palo] El báculo cambiante del Rey Mono\nToca Interactuar para cambiar entre los modos Clon, Tamaño y Elemento.\nClon: clones terrestres luchan con tu combo de 3 golpes; mantén Interactuar para invocar hasta 5. El golpe amplio los reagrupa en un tajo sincronizado; el golpe pesado flanquea o salta.\nTamaño: se encoge para combos rápidos y se alarga hasta convertirse en un Pilar Titán gigante en golpes amplios y pesados con ondas de choque doradas.\nElemento: mantén Interactuar para alternar entre Agua, Viento, Hielo o Nube.\n  Agua: reúne partículas de agua en taladros triangulares giratorios que salen disparados a gran velocidad.\n  Viento: el golpe amplio lanza un Tajo Vendaval; mantén el giro para cargar un Ciclón Vendaval en el golpe pesado.\n  Hielo: el golpe amplio dispara Lanzas de Escarcha; el golpe pesado hace brotar Picos Glaciales.\n  Nube: monta la Nube Voladora Dorada, lanza Ráfagas Nimbus con el golpe amplio e invoca Rayos con el golpe pesado.",
-        "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs"
+        "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs",
+        "FunkinBoomboxSummon": "Invoca a Boyfriend (FNF) para un duelo rítmico de Final Stretch\nConsumible; solo un jugador\n¡Supera el mapa con CERO fallos para ganar o Boyfriend desaparecerá!",
+        "BoyfriendMicStick": "[Palo] El pie de micrófono rítmico de Boyfriend\nToque: combo rítmico que dispara notas musicales guiadas de neón\nGolpe amplio: Acorde de Cuatro Notas lanza un abanico de 4 notas\nGiro: Solo de Freestyle dispara notas rápidas al ritmo\nGolpe pesado: Drop the Mic libera una ráfaga de 8 notas\n'¡Beep boop bap!'"
     },
     "ProjectileName": {
         "WoodenStickProjectile": "Palo de madera",
@@ -473,7 +477,9 @@
         "ReimuBarrier": "Evil-Sealing Circle",
         "ReimuYinYang": "Yin-Yang Orb",
         "ReimuFantasyOrb": "Fantasy Seal",
-        "MonkeyBossProj": "Golpe del Rey Mono"
+        "MonkeyBossProj": "Golpe del Rey Mono",
+        "BoyfriendMicStickProjectile": "Bastón Micrófono Funkin'",
+        "FnfSoundNote": "Nota Musical Funkin'"
     },
     "BuffName": {
         "GazeCooldown": "Recarga del embiste de Cthulhu",
@@ -501,7 +507,8 @@
         "SailorMoonBoss": "Sailor Moon",
         "DumbledoreBoss": "Dumbledore",
         "NamiBoss": "Nami",
-        "MonkeyKingBoss": "Rey Mono"
+        "MonkeyKingBoss": "Rey Mono",
+        "BoyfriendBoss": "Boyfriend"
     },
     "Bestiary": {
         "Stickwright": "Una talladora que jura que cualquier palo puede vencer a cualquier espada. Vende empuñaduras, vendajes y amuletos que solo puede usar quien empuña un palo, y sabe dónde encontrar cada palo del mundo."
@@ -708,7 +715,9 @@
             "MoonBroochSummon": "Fabrícalo en un yunque de hierro / plomo con 3 estrellas caídas y 2 luzlunas. Invoca a Sailor Moon (Prehardmode).",
             "WizardChallenge": "Fabrícalo en un yunque de hierro / plomo con 1 libro y 10 estrellas caídas. Invoca a Dumbledore (Prehardmode).",
             "WeatherChart": "Fabrícalo en un yunque de mithril / oricalco con 10 nubes de lluvia y 5 almas de vuelo. Invoca a Nami (Hardmode).",
-            "FourStarSummon": "Fabrícalo en un yunque de mithril / oricalco con 3 estrellas caídas, 5 almas de luz y 5 almas de la noche. Invoca a Goku niño (Hardmode)."
+            "FourStarSummon": "Fabrícalo en un yunque de mithril / oricalco con 3 estrellas caídas, 5 almas de luz y 5 almas de la noche. Invoca a Goku niño (Hardmode).",
+            "FunkinBoomboxSummon": "Se fabrica en un yunque de hierro / plomo con 10 de madera, 5 lingotes de hierro / plomo y 5 estrellas caídas. Invoca a Boyfriend para un duelo rítmico sin fallos de Final Stretch.",
+            "BoyfriendMicStick": "Botín garantizado de Boyfriend (FNF). Fabrica un Radiocasette Funkin' en un yunque y supera Final Stretch con CERO fallos."
         }
     },
     "SailorMoonIntro": {
@@ -739,6 +748,12 @@
         "Name": "REY MONO",
         "Line1": "¡Je! ¡Buenos ojos, mortal! ¡Viste a través de mis 72 Transformaciones!",
         "Line2": "¡Ven entonces! ¡Demuestra al Gran Sabio si eres digno del Ruyi Jingu Bang!",
+        "Tap": "Toca para continuar"
+    },
+    "BoyfriendIntro": {
+        "Name": "BOYFRIEND",
+        "Line1": "¡Beep boop skdoo bep! ¿Listo para Final Stretch?",
+        "Line2": "¡Completa toda la canción con CERO fallos o me largo!",
         "Tap": "Toca para continuar"
     }
 }

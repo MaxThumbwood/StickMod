@@ -114,7 +114,9 @@
         "WizardChallenge": "Wizard’s Challenge",
         "WeatherChart": "Weather Chart",
         "MonkeyKingStaff": "Ruyi Jingu Bang",
-        "HakureiGohei": "Hakurei Gohei"
+        "HakureiGohei": "Hakurei Gohei",
+        "FunkinBoomboxSummon": "Funkin' Boombox",
+        "BoyfriendMicStick": "Funkin' Mic Stick"
     },
     "ItemTooltip": {
         "WoodenStick": "[Stick] Melee subclass\nTap: Stab, Swing, Stab combo\nHold and release: wide swing\nHold longer: twirl it, release for a heavy swing",
@@ -231,7 +233,9 @@
         "WizardChallenge": "Summons Dumbledore for a friendly wizard duel\nConsumable; single-player only",
         "WeatherChart": "Summons Nami\nSingle-player only",
         "MonkeyKingStaff": "[Stick] The Monkey King's shape-shifting pillar\nTap Interact to switch between Clone, Size, and Element modes.\nClone: grounded clones fight with your 3-hit combo; Hold Interact summons up to 5. Wide swing regroups for a synced cleave; Heavy swing flanks or leap-slams.\nSize: dynamically shrinks for rapid combo flurries and elongates into a giant Titan Pillar on Wide and Heavy slams with golden shockwaves.\nElement: Hold Interact to cycle Water, Wind, Ice, or Cloud.\n  Water: gathers water particles into spinning triangular water drills that fire at high speed.\n  Wind: Wide swing fires a Gale Slash; hold Twirl to charge a traveling Gale Cyclone on Heavy swing.\n  Ice: Wide swing fires shattering Frost Lances; Heavy swing erupts a line of Glacial Ice Spikes.\n  Cloud: ride the Golden Somersault Cloud, fire Nimbus Gusts on Wide swing, and call down Thundercloud Lightning on Heavy swing.",
-        "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs"
+        "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs",
+        "FunkinBoomboxSummon": "Summons Boyfriend (FNF) for an in-game Final Stretch rhythm duel\nConsumable; single-player only\nClear the full chart with ZERO misses to win - any miss makes Boyfriend vanish!",
+        "BoyfriendMicStick": "[Stick] Boyfriend's rhythm microphone stand\nTap: rhythmic combo firing homing neon musical notes\nWide swing: Four-Note Chord unleashes a 4-note colored fan\nTwirl: Freestyle Solo fires rapid musical notes on beat\nHeavy swing: Drop the Mic unleashes a bass-drop 8-note chorus burst\n'Beep boop bap!'"
     },
     "ProjectileName": {
         "WoodenStickProjectile": "Wooden Stick",
@@ -473,7 +477,9 @@
         "ReimuBarrier": "Evil-Sealing Circle",
         "ReimuYinYang": "Yin-Yang Orb",
         "ReimuFantasyOrb": "Fantasy Seal",
-        "MonkeyBossProj": "Monkey King Strike"
+        "MonkeyBossProj": "Monkey King Strike",
+        "BoyfriendMicStickProjectile": "Funkin' Mic Stick",
+        "FnfSoundNote": "Funkin' Sound Note"
     },
     "BuffName": {
         "GazeCooldown": "Cthulhu Dash Cooldown",
@@ -501,7 +507,8 @@
         "SailorMoonBoss": "Sailor Moon",
         "DumbledoreBoss": "Dumbledore",
         "NamiBoss": "Nami",
-        "MonkeyKingBoss": "Monkey King"
+        "MonkeyKingBoss": "Monkey King",
+        "BoyfriendBoss": "Boyfriend"
     },
     "Bestiary": {
         "Stickwright": "A whittler who swears any stick can beat any sword. She sells grips, wraps and charms that only a stick-wielder can use, and knows where every stick in the world can be found."
@@ -708,7 +715,9 @@
             "MoonBroochSummon": "Craft at an Iron / Lead Anvil from 3 Fallen Stars and 2 Moonglow. Summons Sailor Moon (Pre-Hardmode).",
             "WizardChallenge": "Craft at an Iron / Lead Anvil from 1 Book and 10 Fallen Stars. Summons Dumbledore (Pre-Hardmode).",
             "WeatherChart": "Craft at a Mythril / Orichalcum Anvil from 10 Rain Clouds and 5 Souls of Flight. Summons Nami (Hardmode).",
-            "FourStarSummon": "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode)."
+            "FourStarSummon": "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode).",
+            "FunkinBoomboxSummon": "Craft at an Iron / Lead Anvil from 10 Wood, 5 Iron / Lead Bars, and 5 Fallen Stars. Summons Boyfriend for a 0-miss Final Stretch FNF rhythm duel.",
+            "BoyfriendMicStick": "Guaranteed drop from Boyfriend (FNF). Craft a Funkin' Boombox at an Anvil and clear Final Stretch with ZERO misses (any miss ends the challenge)."
         }
     },
     "SailorMoonIntro": {
@@ -739,6 +748,12 @@
         "Name": "MONKEY KING",
         "Line1": "Heh! Sharp eyes, mortal - you saw right through my 72 Transformations!",
         "Line2": "Come then! Show the Great Sage if you are worthy of Ruyi Jingu Bang!",
+        "Tap": "Tap to continue"
+    },
+    "BoyfriendIntro": {
+        "Name": "BOYFRIEND",
+        "Line1": "Beep boop skdoo bep! Ready for Final Stretch?",
+        "Line2": "Clear the whole chart with ZERO misses - or I am outta here!",
         "Tap": "Tap to continue"
     }
 }

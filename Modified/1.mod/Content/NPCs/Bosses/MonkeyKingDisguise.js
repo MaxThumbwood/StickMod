@@ -17,8 +17,10 @@ const DUST_CLOUD = 16;
 const DUST_GOLD = 159;
 const DUST_GOLD2 = 228;
 
-// Exact 1 in 200 chance for any natural vanilla critter after defeating any mechanical boss
-const DISGUISE_CHANCE = 1 / 200;
+// Default 1 in 200 chance for any natural vanilla critter after defeating any mechanical boss
+// Adjustable at runtime via debug chat: /mk rate <N>
+const DEFAULT_DISGUISE_RATE = 200;
+let disguiseRate = DEFAULT_DISGUISE_RATE;
 
 // Tell types (randomized per disguised critter):
 //   0 = Golden Monkey Tail
@@ -27,13 +29,24 @@ const DISGUISE_CHANCE = 1 / 200;
 const TELL_TAIL = 0;
 const TELL_CROWN = 1;
 const TELL_EYES = 2;
+const TELL_NAMES = ['tail', 'crown', 'eyes'];
 
-const seenCritters = new Map();   // npc.whoAmI -> npc.type
-const disguised = new Map();      // npc.whoAmI -> { type, tell, phase, revealed }
+const seenCritters = new Map();     // npc.whoAmI -> npc.type
+const disguised = new Map();        // npc.whoAmI -> { type, tell, phase, revealed }
 const recentlyRevealed = new Map(); // npc.whoAmI -> tick
 let drawHookInstalled = false;
+let drawWarned = false;
+let lastPruneTick = -1;
 
 const clock = () => Number(Main.GameUpdateCount) || 0;
+
+function isMechDefeated() {
+    try {
+        return !!(Terraria.NPC.downedMechBossAny || Terraria.NPC.downedMechBoss1 || Terraria.NPC.downedMechBoss2 || Terraria.NPC.downedMechBoss3);
+    } catch (_) {
+        return false;
+    }
+}
 
 function isBossAlive() {
     const bossType = ModNPC.getTypeByName('MonkeyKingBoss');
@@ -55,6 +68,18 @@ function hasActiveDisguise() {
     return disguised.size > 0;
 }
 
+function pruneSeenCritters() {
+    const t = clock();
+    if (Math.abs(t - lastPruneTick) < 60) return;
+    lastPruneTick = t;
+    for (const [idx, type] of Array.from(seenCritters.entries())) {
+        const n = Main.npc[idx];
+        if (!n || !n.active || n.type !== type) {
+            seenCritters.delete(idx);
+        }
+    }
+}
+
 function wasJustRevealed(npc) {
     if (!npc) return false;
     const t = recentlyRevealed.get(npc.whoAmI);
@@ -67,9 +92,10 @@ function wasJustRevealed(npc) {
 function isEligibleVanillaCritter(npc) {
     if (!npc || !npc.active || npc.life <= 0) return false;
     if (NPCLoader.isModType(npc.type)) return false;
+    // Note: npc.townNPC already excludes Town NPCs, Town Pets (TownCat/TownDog/TownBunny), and Town Slimes.
+    // Do NOT exclude NPCID.Sets.TownCritter — in Terraria that set contains wild Bunnies, Squirrels, Birds, etc.!
     if (npc.boss || npc.townNPC || npc.SpawnedFromStatue) return false;
     try {
-        if (Terraria.ID.NPCID.Sets.TownCritter[npc.type]) return false;
         if (Terraria.ID.NPCID.Sets.IsGoldCritter[npc.type]) return false;
         const counts = !!Terraria.ID.NPCID.Sets.CountsAsCritter[npc.type];
         const catchable = (Number(npc.catchItem) || 0) > 0;
@@ -88,6 +114,18 @@ function getDisguise(npc) {
         return null;
     }
     return d;
+}
+
+function applyDisguise(npc, tellOverride = -1) {
+    const tell = (tellOverride >= 0 && tellOverride <= 2) ? tellOverride : Math.floor(Math.random() * 3);
+    seenCritters.set(npc.whoAmI, npc.type);
+    disguised.set(npc.whoAmI, {
+        type: npc.type,
+        tell,
+        phase: Math.random() * Math.PI * 2,
+        revealed: false,
+    });
+    return tell;
 }
 
 /** Dramatic 72-Transformations reveal: vanishes the critter in golden cloud smoke and spawns MonkeyKingBoss! */
@@ -164,27 +202,21 @@ export class MonkeyKingDisguiseGlobal extends GlobalNPC {
             return;
         }
 
+        pruneSeenCritters();
+
         // Only roll once per spawned critter (first AI tick ensures SpawnedFromStatue & world coords are finalized)
         const prevType = seenCritters.get(npc.whoAmI);
         if (prevType === npc.type) return;
         seenCritters.set(npc.whoAmI, npc.type);
 
         // Must have defeated at least one mechanical boss
-        let mechDown = false;
-        try { mechDown = !!Terraria.NPC.downedMechBossAny; } catch (_) { mechDown = false; }
-        if (!mechDown) return;
+        if (!isMechDefeated()) return;
 
         if (!isEligibleVanillaCritter(npc)) return;
         if (hasActiveDisguise() || isBossAlive()) return;
 
-        if (Math.random() < DISGUISE_CHANCE) {
-            const tell = Math.floor(Math.random() * 3); // 0=tail, 1=crown, 2=eyes
-            disguised.set(npc.whoAmI, {
-                type: npc.type,
-                tell,
-                phase: Math.random() * Math.PI * 2,
-                revealed: false,
-            });
+        if (Math.random() < (1 / Math.max(1, disguiseRate))) {
+            applyDisguise(npc);
         }
     }
 
@@ -290,6 +322,120 @@ function drawDisguiseTells() {
     }
 }
 
+function chatMsg(text, r = 255, g = 225, b = 110) {
+    try {
+        Terraria.Main['void NewText(string newText, byte R, byte G, byte B, bool onlyCurrentPlayer)'](String(text), r, g, b, false);
+    } catch (_) {
+        try {
+            Terraria.Main['void NewText(string newText, byte R, byte G, byte B)'](String(text), r, g, b);
+        } catch (__) {
+            tl.log('[MonkeyKing] ' + text);
+        }
+    }
+}
+
+function parseTellArg(arg) {
+    if (!arg) return -1;
+    const s = arg.toLowerCase();
+    if (s === '0' || s === 'tail') return TELL_TAIL;
+    if (s === '1' || s === 'crown') return TELL_CROWN;
+    if (s === '2' || s === 'eyes' || s === 'eye') return TELL_EYES;
+    return -1;
+}
+
+function handleDebugCommand(player, rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return false;
+    const parts = text.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    if (cmd !== '/mk' && cmd !== '/monkey' && cmd !== '/monkeyking' && cmd !== '!mk' && cmd !== '!monkey') {
+        return false;
+    }
+
+    const sub = (parts[1] || 'help').toLowerCase();
+    const p = player || Main.LocalPlayer;
+
+    if (sub === 'rate') {
+        const n = Number(parts[2]);
+        if (!Number.isFinite(n) || n < 1) {
+            chatMsg(`[MonkeyKing] Current rate: 1/${disguiseRate} (default 1/${DEFAULT_DISGUISE_RATE}). Usage: /mk rate <N> (e.g. /mk rate 1)`, 255, 225, 110);
+            return true;
+        }
+        disguiseRate = Math.max(1, Math.round(n));
+        seenCritters.clear();
+        chatMsg(`[MonkeyKing] Disguise rate set to 1/${disguiseRate} (${(100 / disguiseRate).toFixed(disguiseRate === 1 ? 0 : 1)}%). Nearby critters will re-roll.`, 130, 255, 150);
+        return true;
+    }
+
+    if (sub === 'spawn' || sub === 'critter') {
+        if (isBossAlive()) {
+            chatMsg('[MonkeyKing] Monkey King boss is already active!', 255, 140, 120);
+            return true;
+        }
+        if (!p || !p.active) return true;
+        // Clear any existing disguised critter tracking so the newly spawned one becomes the active disguise
+        disguised.clear();
+        const dir = (Number(p.direction) || 1) >= 0 ? 1 : -1;
+        const sx = Math.round(p.Center.X + dir * 72);
+        const sy = Math.round(p.position.Y + p.height);
+        const tellArg = parseTellArg(parts[2]);
+        try {
+            const idx = Terraria.NPC[NEW_NPC](Terraria.NPC.GetSpawnSourceForNaturalSpawn(), sx, sy, 46, 0, 0, 0, 0, 0, 255); // 46 = Bunny
+            if (idx >= 0 && idx < Main.maxNPCs) {
+                const npc = Main.npc[idx];
+                if (npc && npc.active) {
+                    const tell = applyDisguise(npc, tellArg);
+                    chatMsg(`[MonkeyKing] Spawned disguised Bunny (tell: ${TELL_NAMES[tell]}) — hit or catch it to reveal!`, 255, 225, 110);
+                    return true;
+                }
+            }
+            chatMsg('[MonkeyKing] Failed to spawn test bunny (NPC slots full?).', 255, 130, 120);
+        } catch (e) {
+            chatMsg('[MonkeyKing] Spawn error: ' + e, 255, 120, 120);
+        }
+        return true;
+    }
+
+    if (sub === 'boss') {
+        if (isBossAlive()) {
+            chatMsg('[MonkeyKing] Monkey King boss is already active!', 255, 140, 120);
+            return true;
+        }
+        const bossType = ModNPC.getTypeByName('MonkeyKingBoss');
+        if (!bossType || !p || !p.active) return true;
+        const dir = (Number(p.direction) || 1) >= 0 ? 1 : -1;
+        const sx = Math.round(p.Center.X + dir * 120);
+        const sy = Math.round(p.position.Y + p.height - 24);
+        try {
+            Terraria.NPC[NEW_NPC](Terraria.NPC.GetSpawnSourceForNaturalSpawn(), sx, sy, bossType, 0, 0, 0, 0, 0, 255);
+            chatMsg('[MonkeyKing] Spawned Monkey King boss directly.', 255, 210, 80);
+        } catch (e) {
+            chatMsg('[MonkeyKing] Boss spawn error: ' + e, 255, 120, 120);
+        }
+        return true;
+    }
+
+    if (sub === 'status') {
+        const mech = isMechDefeated();
+        const active = hasActiveDisguise();
+        const boss = isBossAlive();
+        let extra = 'none';
+        if (active) {
+            for (const [idx, info] of Array.from(disguised.entries())) {
+                const n = Main.npc[idx];
+                const distTiles = (n && p) ? Math.round(Math.hypot(n.Center.X - p.Center.X, n.Center.Y - p.Center.Y) / 16) : '?';
+                extra = `slot#${idx} type=${info.type} tell=${TELL_NAMES[info.tell]} (${distTiles} tiles away)`;
+                break;
+            }
+        }
+        chatMsg(`[MonkeyKing] rate=1/${disguiseRate} | mechDown=${mech} | bossAlive=${boss} | disguise=${extra}`, 200, 235, 255);
+        return true;
+    }
+
+    chatMsg('[MonkeyKing] Commands: /mk rate <N> | /mk spawn [tail|crown|eyes] | /mk boss | /mk status', 255, 225, 110);
+    return true;
+}
+
 export function InitMonkeyKingDisguise() {
     if (drawHookInstalled) return;
     drawHookInstalled = true;
@@ -297,7 +443,14 @@ export function InitMonkeyKingDisguise() {
         Terraria.Main['void DrawNPCs(bool behindTiles)'].hook((original, self, behindTiles) => {
             original(self, behindTiles);
             if (!behindTiles) {
-                try { drawDisguiseTells(); } catch (_) { }
+                try {
+                    drawDisguiseTells();
+                } catch (e) {
+                    if (!drawWarned) {
+                        drawWarned = true;
+                        tl.log('[MonkeyKingDisguise] tell draw error: ' + e);
+                    }
+                }
             }
         });
     } catch (e) {
@@ -306,6 +459,15 @@ export function InitMonkeyKingDisguise() {
 }
 
 export class MonkeyKingDisguiseSystem extends ModSystem {
-    OnWorldUnload() { seenCritters.clear(); disguised.clear(); recentlyRevealed.clear(); }
-    PreSaveAndQuit() { seenCritters.clear(); disguised.clear(); recentlyRevealed.clear(); }
+    SendMessage(player, message) {
+        try {
+            if (handleDebugCommand(player, message)) return false;
+        } catch (e) {
+            tl.log('[MonkeyKingDisguise] command error: ' + e);
+        }
+        return true;
+    }
+
+    OnWorldUnload() { seenCritters.clear(); disguised.clear(); recentlyRevealed.clear(); disguiseRate = DEFAULT_DISGUISE_RATE; }
+    PreSaveAndQuit() { seenCritters.clear(); disguised.clear(); recentlyRevealed.clear(); disguiseRate = DEFAULT_DISGUISE_RATE; }
 }
