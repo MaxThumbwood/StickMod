@@ -198,7 +198,7 @@ export class BoyfriendBoss extends ModNPC {
             return;
         }
 
-        // 3. Active FNF Final Stretch rhythm duel
+        // 3. Active FNF Blammed (Hard) rhythm duel
         if (m.stage === 'duel') {
             npc.velocity = Vector2.new(0, npc.velocity.Y);
             m.frame = Math.floor(m.age / 6) % 4;

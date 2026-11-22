@@ -1,6 +1,7 @@
 import { namiIntro, finishNamiIntro } from './../NPCs/Bosses/NamiBoss.js';
 import { monkeyBossIntro, finishMonkeyBossIntro } from './../NPCs/Bosses/MonkeyKingBoss.js';
 import { boyfriendIntro, finishBoyfriendIntro } from './../NPCs/Bosses/BoyfriendBoss.js';
+import { reimuIntro, finishReimuIntro } from './../NPCs/Bosses/ReimuBoss.js';
 import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModLocalization } from './../../TL/ModLocalization.js';
 import { gokuIntro, finishGokuIntro } from './../NPCs/Bosses/KidGokuBoss.js';
@@ -21,11 +22,11 @@ let layer = null, installed = false, tick = 0, warned = false;
 let currentId = '', currentKind = 'goku', line = 0, chars = 0, wasDown = true, armed = false, controlsHidden = false;
 const SOUND = 'SoundEffectInstance PlaySound(int type, int x, int y, int Style, float volumeScale, float pitchOffset)';
 // One shared modal handles all boss intros without competing control/touch hooks.
-function activeIntro() { return gokuIntro() || sailorIntro() || dumbledoreIntro() || namiIntro() || monkeyBossIntro() || boyfriendIntro(); }
+function activeIntro() { return gokuIntro() || sailorIntro() || dumbledoreIntro() || namiIntro() || monkeyBossIntro() || boyfriendIntro() || reimuIntro(); }
 function active() { return !!activeIntro(); }
-function finishIntro(intro) { if (boyfriendIntro() === intro) finishBoyfriendIntro(intro.id); else if (monkeyBossIntro() === intro) finishMonkeyBossIntro(intro.id); else if (namiIntro() === intro) finishNamiIntro(intro.id); else if (sailorIntro() === intro) finishSailorIntro(intro.id); else if (dumbledoreIntro() === intro) finishDumbledoreIntro(intro.id); else finishGokuIntro(intro.id); }
+function finishIntro(intro) { if (reimuIntro() === intro) finishReimuIntro(intro.id); else if (boyfriendIntro() === intro) finishBoyfriendIntro(intro.id); else if (monkeyBossIntro() === intro) finishMonkeyBossIntro(intro.id); else if (namiIntro() === intro) finishNamiIntro(intro.id); else if (sailorIntro() === intro) finishSailorIntro(intro.id); else if (dumbledoreIntro() === intro) finishDumbledoreIntro(intro.id); else finishGokuIntro(intro.id); }
 function local(key, fallback) {
-    try { const value = String(ModLocalization.TryTranslate((currentKind === 'bf' ? 'BoyfriendIntro.' : currentKind === 'monkey' ? 'MonkeyKingIntro.' : currentKind === 'nami' ? 'NamiIntro.' : currentKind === 'moon' ? 'SailorMoonIntro.' : currentKind === 'wizard' ? 'DumbledoreIntro.' : 'GokuIntro.') + key) || ''); return value || fallback; }
+    try { const value = String(ModLocalization.TryTranslate((currentKind === 'reimu' ? 'ReimuIntro.' : currentKind === 'bf' ? 'BoyfriendIntro.' : currentKind === 'monkey' ? 'MonkeyKingIntro.' : currentKind === 'nami' ? 'NamiIntro.' : currentKind === 'moon' ? 'SailorMoonIntro.' : currentKind === 'wizard' ? 'DumbledoreIntro.' : 'GokuIntro.') + key) || ''); return value || fallback; }
     catch (e) { return fallback; }
 }
 function controller() { try { return GUIInstance.Active.GUIVirtualInputController; } catch (e) { return null; } }
@@ -42,7 +43,8 @@ function sound(type, volume, pitch) {
     try { if (SoundEngine) SoundEngine[SOUND](type, -1, -1, 1, volume, pitch); } catch (e) { }
 }
 function lineText() {
-    if (currentKind === 'bf') return line === 0 ? local('Line1', 'Beep boop skdoo bep! Ready for Final Stretch?') : local('Line2', 'Clear the whole chart with ZERO misses - or I am outta here!');
+    if (currentKind === 'reimu') return line === 0 ? local('Line1', "Another incident already? You're making quite a mess of the barrier.") : local('Line2', "Rules are rules - let's settle this with Spell Card Danmaku!");
+    if (currentKind === 'bf') return line === 0 ? local('Line1', 'Beep boop skdoo bep! Ready for Blammed (Hard)?') : local('Line2', 'Clear the whole chart with ZERO misses - or I am outta here!');
     if (currentKind === 'monkey') return line === 0 ? local('Line1', 'Heh! Sharp eyes, mortal - you saw right through my 72 Transformations!') : local('Line2', 'Come then! Show the Great Sage if you are worthy of Ruyi Jingu Bang!');
     if (currentKind === 'nami') return line === 0 ? local('Line1', "I'm Nami, the navigator!") : local('Line2', 'Ready for a change in the weather?');
     if (currentKind === 'wizard') return line === 0 ? local('Line1', 'A friendly duel, if you please.') : local('Line2', 'Show me the magic you have learned.');
@@ -50,7 +52,7 @@ function lineText() {
     return line === 0 ? local('Line1', "Hey! I'm Goku. You look strong!") : local('Line2', "Let's see what your stick can do!");
 }
 function setupIntro(intro) {
-    const kind = boyfriendIntro() === intro ? 'bf' : monkeyBossIntro() === intro ? 'monkey' : namiIntro() === intro ? 'nami' : sailorIntro() === intro ? 'moon' : dumbledoreIntro() === intro ? 'wizard' : 'goku', key = kind + ':' + intro.id;
+    const kind = reimuIntro() === intro ? 'reimu' : boyfriendIntro() === intro ? 'bf' : monkeyBossIntro() === intro ? 'monkey' : namiIntro() === intro ? 'nami' : sailorIntro() === intro ? 'moon' : dumbledoreIntro() === intro ? 'wizard' : 'goku', key = kind + ':' + intro.id;
     if (key !== currentId) { currentId = key; currentKind = kind; line = 0; chars = 0; wasDown = true; armed = false; }
 }
 function pollInput() {
@@ -122,8 +124,8 @@ function drawBox() {
     const draw = 'void DrawBorderStringFourWay(SpriteBatch sb, SpriteFont font, string text, float x, float y, Color textColor, Color borderColor, Vector2 origin, float scale)';
     const scale = Math.max(0.4, Math.min(0.8, (w - 40) / Math.max(1, current.length * 11)));
     const drawText = (s, px, py, col, sc) => Utils[draw](sb, font, s, px, py, col, black, Vector2.new(0, 0), sc);
-    const nameCol = currentKind === 'bf' ? Color.new(85, 235, 255, 255) : currentKind === 'moon' ? Color.new(255, 155, 210, 255) : Color.new(255, 205, 92, 255);
-    drawText(local('Name', currentKind === 'bf' ? 'BOYFRIEND' : currentKind === 'monkey' ? 'MONKEY KING' : currentKind === 'nami' ? 'NAMI' : currentKind === 'moon' ? 'SAILOR MOON' : currentKind === 'wizard' ? 'DUMBLEDORE' : 'KID GOKU'), x + 20, y + 12, nameCol, scale);
+    const nameCol = currentKind === 'reimu' ? Color.new(255, 92, 118, 255) : currentKind === 'bf' ? Color.new(85, 235, 255, 255) : currentKind === 'moon' ? Color.new(255, 155, 210, 255) : Color.new(255, 205, 92, 255);
+    drawText(local('Name', currentKind === 'reimu' ? 'REIMU HAKUREI' : currentKind === 'bf' ? 'BOYFRIEND' : currentKind === 'monkey' ? 'MONKEY KING' : currentKind === 'nami' ? 'NAMI' : currentKind === 'moon' ? 'SAILOR MOON' : currentKind === 'wizard' ? 'DUMBLEDORE' : 'KID GOKU'), x + 20, y + 12, nameCol, scale);
     drawText('* ' + current.slice(0, Math.floor(chars)), x + 20, y + 43, white, scale);
     drawText(local('Tap', 'Tap to continue'), x + 20, y + 80, Color.new(175, 175, 175, 255), Math.min(0.55, scale));
     return true;

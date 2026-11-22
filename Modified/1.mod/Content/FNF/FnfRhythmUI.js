@@ -3,7 +3,7 @@ import { ModNPC } from './../../TL/ModNPC.js';
 import { ModSystem } from './../../TL/ModSystem.js';
 import { fxTexture } from './../Sticks/StickFX.js';
 import { setFnfPlayerCapture, drawFnfPlayerAt } from './../MonkeyKing/MonkeyClones.js';
-import { FINAL_STRETCH_META, FINAL_STRETCH_PLAYER, FINAL_STRETCH_ENEMY } from './FinalStretchChart.js';
+import { FNF_SONG_META, FNF_PLAYER_NOTES, FNF_ENEMY_NOTES } from './BlammedChart.js';
 
 const { Main, Utils } = Terraria;
 const { Color, Rectangle, Vector2, Effects } = Modules;
@@ -50,7 +50,7 @@ const LANE_RGB = [
     [255, 108, 138], // RIGHT: vibrant coral-red
 ];
 
-const BEAT_MS = 60000 / FINAL_STRETCH_META.bpm;
+const BEAT_MS = 60000 / FNF_SONG_META.bpm;
 const COUNTDOWN_MS = Math.round(BEAT_MS * 4); // 4-beat countdown (3, 2, 1, GO!)
 
 // ---------------- Android MediaPlayer Audio Sync ----------------
@@ -155,7 +155,7 @@ function chatMsg(text, r = 110, g = 235, b = 255) {
 
 // ---------------- Game Session State ----------------
 let installed = false, layer = null, layerTick = 0, warned = false, controlsHidden = false;
-let scrollSpeed = FINAL_STRETCH_META.speed; // 2.6 default, adjustable via /fnf speed
+let scrollSpeed = FNF_SONG_META.speed; // 2.3 default for Blammed (Hard), adjustable via /fnf speed
 
 const state = {
     active: false,
@@ -170,7 +170,6 @@ const state = {
     audioStarted: false,
     lastCountdownBeat: 4,
     phaseEndedWall: 0,
-    pauseBtnBounds: { x: 0, y: 0, w: 0, h: 0 },
     menuButtons: [],
 
     // Chart runtime state
@@ -202,12 +201,12 @@ const state = {
     plPoseTimer: 0,
 
     // Multi-touch & input tracking
-    touchMap: new Map(), // cursor.Id -> { lane, isPause }
+    touchMap: new Map(), // cursor.Id -> { lane }
     wasMouseDown: false,
     prevKeys: [false, false, false, false],
     prevEsc: false,
-    xScaleMode: null, // 'screen' | 'direct' auto-calibrated against Main.mouseX
-    yFlipped: null,   // auto-calibrated against Main.mouseY
+    xScaleMode: null,
+    yFlipped: null,
     armedResultTap: false,
     wasAnyTouchDown: true,
     tick: 0,
@@ -221,11 +220,11 @@ const measureCache = new Map();
 export function isFnfDuelActive() { return state.active; }
 
 function resetChartState() {
-    state.playerNotes = FINAL_STRETCH_PLAYER.map(n => ({
+    state.playerNotes = FNF_PLAYER_NOTES.map(n => ({
         t: n[0], lane: n[1], sus: n[2] || 0,
         hit: false, missed: false, holdDone: false, holdBroken: false,
     }));
-    state.enemyNotes = FINAL_STRETCH_ENEMY.map(n => ({
+    state.enemyNotes = FNF_ENEMY_NOTES.map(n => ({
         t: n[0], lane: n[1], sus: n[2] || 0, triggered: false,
     }));
     state.pCursor = 0;
@@ -267,7 +266,7 @@ export function startFnfDuel(bossWhoAmI = -1, onResult = null) {
     state.lastCountdownBeat = 4;
 
     setFnfPlayerCapture(true);
-    audioApi = createAudioPlayer(FINAL_STRETCH_META.audioPath);
+    audioApi = createAudioPlayer(FNF_SONG_META.audioPath);
 
     const v = vControls();
     clearTouches(v);
@@ -572,30 +571,20 @@ function pollInputs() {
         return;
     }
 
-    // Live gameplay: map multi-touch pointers to Pause button or 4 fixed full-height columns
+    // Live gameplay: map every multi-touch pointer directly to the 4 full-screen columns (0..sw)
     const seenIds = new Set();
     const held = [keyDown[0], keyDown[1], keyDown[2], keyDown[3]];
-    let pauseTapped = false;
 
     for (const pt of pointers) {
         seenIds.add(pt.id);
         const prev = state.touchMap.get(pt.id);
         if (!prev) {
-            // Newly pressed finger!
-            const hitPause = insideBox(pt.x, pt.y, state.pauseBtnBounds) ||
-                (!hasCursorMgr && pointers.length === 1 && Main.mouseLeft && insideBox(Number(Main.mouseX) || 0, Number(Main.mouseY) || 0, state.pauseBtnBounds));
-            if (hitPause) {
-                state.touchMap.set(pt.id, { lane: -1, isPause: true });
-                pauseTapped = true;
-            } else {
-                const lane = Math.max(0, Math.min(3, Math.floor((pt.x / sw) * 4)));
-                state.touchMap.set(pt.id, { lane, isPause: false });
-                held[lane] = true;
-                onLanePress(lane);
-            }
-        } else if (!prev.isPause) {
-            // Keep finger locked to its pressed lane while held
-            if (prev.lane >= 0 && prev.lane <= 3) held[prev.lane] = true;
+            const lane = Math.max(0, Math.min(3, Math.floor((pt.x / sw) * 4)));
+            state.touchMap.set(pt.id, { lane });
+            held[lane] = true;
+            onLanePress(lane);
+        } else if (prev.lane >= 0 && prev.lane <= 3) {
+            held[prev.lane] = true;
         }
     }
 
@@ -615,7 +604,6 @@ function pollInputs() {
         if (!held[l]) state.laneFlash[l] = 0;
     }
     state.laneHeld = held;
-    if (pauseTapped) togglePause();
 }
 
 // ---------------- Simulation Update ----------------
@@ -745,7 +733,7 @@ function updateRhythm() {
     }
 
     // 4. Victory check: chart finished with 0 misses!
-    if (state.pCursor >= pNotes.length && ms >= FINAL_STRETCH_META.durationMs - 400 && state.misses === 0) {
+    if (state.pCursor >= pNotes.length && ms >= FNF_SONG_META.durationMs - 400 && state.misses === 0) {
         triggerVictory();
     }
 }
@@ -848,14 +836,15 @@ function blockTerrariaInput() {
     } catch (_) { }
 }
 
-function formatTimer(ms) {
-    const sec = Math.max(0, Math.ceil(ms / 1000));
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+// Premultiplied-alpha Color helper for XNA/MonoGame SpriteBatch (BlendState.AlphaBlend).
+// Passing non-premultiplied (r,g,b,lowAlpha) adds full-brightness RGB (additive glare!).
+function rgba(r, g, b, a) {
+    const alpha = Math.max(0, Math.min(255, Math.round(a)));
+    const k = alpha / 255;
+    return Color.new(Math.round(r * k), Math.round(g * k), Math.round(b * k), alpha);
 }
 
-// ---------------- Main FNF Render (Exact Screenshot Layout!) ----------------
+// ---------------- Main FNF Render (Full-Screen 4-Lane Minimal Circle Layout) ----------------
 function drawFnfScreen() {
     if (!state.active) return;
     state.tick++;
@@ -869,26 +858,24 @@ function drawFnfScreen() {
     updateRhythm();
     if (!state.active) return;
 
-    const headerH = Math.max(50, Math.round(sh * 0.11));
-    const progH = 5;
-    const subH = Math.max(20, Math.round(sh * 0.042));
-    const playTop = headerH + progH + subH;
-    const playH = sh - playTop;
+    // Pure full-screen 4-lane playfield (no top HUD bar!)
+    const playTop = 0;
+    const playH = sh;
 
-    // 1. Stage Backdrop behind the 4 translucent touch boxes (matches screenshot diagonal teal streaks!)
+    // 1. Subtle translucent stage backdrop over the live Terraria world
     const bgTex = fxTexture('FnfStageBackdrop');
     if (bgTex) {
-        drawTexRect(bgTex, 0, playTop, sw, playH, Color.new(255, 255, 255, 195));
+        drawTexRect(bgTex, 0, playTop, sw, playH, rgba(255, 255, 255, 175));
     } else {
-        fillRect(0, playTop, sw, playH, Color.new(12, 74, 92, 185));
+        fillRect(0, playTop, sw, playH, rgba(12, 74, 92, 165));
     }
 
-    // 2. Animated Boyfriend (Left) vs. Actual Terraria Player (Right) behind the translucent lanes!
+    // 2. Animated Boyfriend (Left) vs. Actual Terraria Player (Right) behind the 4 translucent lanes!
     const posBeatMs = ((state.songMs % BEAT_MS) + BEAT_MS) % BEAT_MS;
     const beatFrac = posBeatMs / BEAT_MS;
     const beatBounce = Math.max(0, 1 - beatFrac * 2.8);
-    const charY = playTop + playH * 0.78;
-    const bfScale = Math.max(1.2, Math.min(2.5, playH / 168));
+    const charY = Math.round(sh * 0.78);
+    const bfScale = Math.max(1.2, Math.min(2.6, playH / 185));
     const squashX = 1 + beatBounce * 0.045;
     const squashY = 1 - beatBounce * 0.045;
 
@@ -902,7 +889,7 @@ function drawFnfScreen() {
                 bfTex,
                 Vector2.new(sw * 0.27, charY),
                 Rectangle.new(0, lf * 112, 96, 112),
-                Color.new(245, 250, 255, 238),
+                rgba(245, 250, 255, 240),
                 0,
                 Vector2.new(48, 95),
                 Vector2.new(bfScale * squashX, bfScale * squashY),
@@ -912,18 +899,18 @@ function drawFnfScreen() {
         }
     } catch (_) { }
 
-    // Right character: Your ACTUAL Terraria Player (with armor/vanity/hair) facing LEFT toward Boyfriend!
+    // Right character: Your ACTUAL Terraria Player (armor/vanity/hair) facing LEFT toward Boyfriend!
     try {
-        const plScale = Math.max(1.5, Math.min(3.1, playH / 128));
+        const plScale = Math.max(1.5, Math.min(3.2, playH / 140));
         let pDx = 0, pDy = 0, pSx = squashX, pSy = squashY, pTilt = 0;
         if (state.plPoseTimer > 0) {
             const k = Math.min(1, state.plPoseTimer / 14);
-            if (state.plPose === 4) { pDx = -10 * k; pTilt = -0.14 * k; }              // LEFT
+            if (state.plPose === 4) { pDx = -10 * k; pTilt = -0.14 * k; }                            // LEFT
             else if (state.plPose === 5) { pDy = 7 * k; pSx *= 1 + 0.14 * k; pSy *= 1 - 0.16 * k; } // DOWN
             else if (state.plPose === 6) { pDy = -9 * k; pSx *= 1 - 0.10 * k; pSy *= 1 + 0.14 * k; } // UP
-            else if (state.plPose === 7) { pDx = 10 * k; pTilt = 0.14 * k; }           // RIGHT
-            else if (state.plPose === 8) { pDy = -6 * k; }                             // VICTORY
-            else if (state.plPose === 9) { pDx = Math.sin(state.tick * 1.4) * 5; }     // MISS
+            else if (state.plPose === 7) { pDx = 10 * k; pTilt = 0.14 * k; }                         // RIGHT
+            else if (state.plPose === 8) { pDy = -6 * k; }                                           // VICTORY
+            else if (state.plPose === 9) { pDx = Math.sin(state.tick * 1.4) * 5; }                   // MISS
         }
         drawFnfPlayerAt(
             sw * 0.67 + pDx,
@@ -931,31 +918,29 @@ function drawFnfScreen() {
             plScale * pSx,
             plScale * pSy,
             pTilt,
-            -1, // face LEFT toward Boyfriend!
+            -1, // face LEFT toward Boyfriend
             state.phase === 'failed'
         );
     } catch (_) { }
 
-    // 3. Four Full-Height Translucent Vertical Touch Boxes (LEFT | DOWN | UP | RIGHT)
+    // 3. Four Full-Screen Translucent Vertical Touch Boxes (LEFT | DOWN | UP | RIGHT)
     const colW = sw / 4;
     for (let i = 0; i < 4; i++) {
         const cx0 = Math.floor(i * colW);
         const cw = Math.ceil(colW);
-        // Subtle base glass tint + crisp low-glow highlight ONLY while held (immediately off on release!)
-        fillRect(cx0, playTop, cw, playH, Color.new(10, 74, 88, 64));
+        // Subtle premultiplied glass tint + whisper-soft held tint (0 additive glare, instant off on release!)
+        fillRect(cx0, playTop, cw, playH, rgba(10, 62, 76, 52));
         if (state.laneHeld[i]) {
             const [r, g, b] = LANE_RGB[i];
-            fillRect(cx0 + 1, playTop, cw - 2, playH, Color.new(r, g, b, 22));
+            fillRect(cx0 + 1, playTop, cw - 2, playH, rgba(r, g, b, 26));
         }
-        // Vertical lane divider line
+        // Crisp vertical lane divider line
         if (i > 0) {
-            fillRect(cx0 - 1, playTop, 2, playH, Color.new(210, 245, 255, 145));
+            fillRect(cx0 - 1, playTop, 2, playH, rgba(215, 245, 255, 130));
         }
-        // Bottom corner lane hint matching screenshot
-        queueText(LANE_NAMES[i], cx0 + (i < 2 ? 12 : cw - 48), sh - 22, Color.new(195, 235, 245, 175), 0.56, false);
+        // Subtle bottom lane label
+        queueText(LANE_NAMES[i], cx0 + (i < 2 ? 12 : cw - 48), sh - 22, rgba(210, 240, 248, 170), 0.56, false);
     }
-    // Top Playfield border line
-    fillRect(0, playTop, sw, 2, Color.new(175, 242, 255, 185));
 
     // 4. Minimal Circle Receptors & Scrolling Notes
     const recTex = fxTexture('FnfCircleReceptor');
@@ -967,28 +952,28 @@ function drawFnfScreen() {
     const recGap = Math.round(recSize * 1.48);
     const totalRecW = recGap * 3;
     const recStartX = sw * 0.5 - totalRecW * 0.5;
-    const hitY = Math.round(playTop + playH * 0.78);
+    const hitY = Math.round(sh * 0.80);
     const approachMs = Math.max(450, Math.round(1380 / (scrollSpeed / 2.0)));
     const pxPerMs = (hitY - playTop) / approachMs;
 
-    // 4A. CPU / Opponent Mini-Receptors on the Right Side (Column 3, matching screenshot!)
+    // 4A. CPU / Opponent Mini-Receptors on the Right Side (Column 3)
     const cpuSize = Math.max(18, Math.min(28, Math.round(recSize * 0.44)));
     const cpuGap = Math.round(cpuSize * 1.38);
     const cpuStartX = sw * 0.875 - (cpuGap * 3) * 0.5;
-    const cpuHitY = Math.round(playTop + playH * 0.62);
-    const cpuPxPerMs = (cpuHitY - (playTop + 26)) / approachMs;
+    const cpuHitY = Math.round(sh * 0.62);
+    const cpuPxPerMs = (cpuHitY - 12) / approachMs;
 
-    queueText('CPU', sw * 0.76 + 10, playTop + 10, Color.new(210, 235, 245, 190), 0.62, false);
+    queueText('CPU', sw * 0.875, cpuHitY + cpuSize * 0.9, rgba(215, 240, 248, 175), 0.52, true);
 
     for (let l = 0; l < 4; l++) {
         const rx = cpuStartX + l * cpuGap;
-        const pop = 1 + state.cpuPop[l] * 0.16;
+        const pop = 1 + state.cpuPop[l] * 0.14;
         const sz = cpuSize * pop;
-        if (state.cpuPop[l] > 0.12 && glowTex) {
+        if (state.cpuPop[l] > 0.15 && glowTex) {
             const [r, g, b] = LANE_RGB[l];
-            drawTexRect(glowTex, rx - sz * 0.66, cpuHitY - sz * 0.66, sz * 1.32, sz * 1.32, Color.new(r, g, b, Math.round(65 * state.cpuPop[l])));
+            drawTexRect(glowTex, rx - sz * 0.62, cpuHitY - sz * 0.62, sz * 1.24, sz * 1.24, rgba(r, g, b, Math.round(42 * state.cpuPop[l])));
         }
-        drawTexRect(recTex, rx - sz * 0.5, cpuHitY - sz * 0.5, sz, sz, Color.new(235, 242, 255, 230));
+        drawTexRect(recTex, rx - sz * 0.5, cpuHitY - sz * 0.5, sz, sz, rgba(235, 242, 255, 225));
     }
 
     // Draw Enemy / CPU notes scrolling down into the right-side mini receptors
@@ -999,33 +984,33 @@ function drawFnfScreen() {
         if (dt < -120) continue;
         const nx = cpuStartX + en.lane * cpuGap;
         const ny = cpuHitY - dt * cpuPxPerMs;
-        if (ny < playTop + 18) continue;
+        if (ny < 6) continue;
         const [r, g, b] = LANE_RGB[en.lane];
         if (en.sus > 0) {
-            const tailTop = Math.max(playTop + 18, ny - en.sus * cpuPxPerMs);
+            const tailTop = Math.max(6, ny - en.sus * cpuPxPerMs);
             const hw = Math.max(4, Math.round(cpuSize * 0.26));
-            fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, ny - tailTop), Color.new(r, g, b, 155));
+            fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, ny - tailTop), rgba(r, g, b, 165));
         }
         const ns = cpuSize * 0.86;
-        drawTexRect(noteTex, nx - ns * 0.5, ny - ns * 0.5, ns, ns, Color.new(r, g, b, 230));
+        drawTexRect(noteTex, nx - ns * 0.5, ny - ns * 0.5, ns, ns, rgba(r, g, b, 235));
     }
 
     // 4B. Player Centered Minimal Circle Receptors (Middle Scroll!)
     for (let l = 0; l < 4; l++) {
         const rx = recStartX + l * recGap;
-        const pop = 1 + state.lanePop[l] * 0.10 + (state.laneHeld[l] ? 0.04 : 0);
+        const pop = 1 + state.lanePop[l] * 0.08 + (state.laneHeld[l] ? 0.03 : 0);
         const sz = recSize * pop;
         const [r, g, b] = LANE_RGB[l];
 
-        if ((state.lanePop[l] > 0.12 || state.laneHeld[l]) && glowTex) {
-            const ga = Math.min(1, state.lanePop[l] * 0.55 + (state.laneHeld[l] ? 0.30 : 0));
-            drawTexRect(glowTex, rx - sz * 0.64, hitY - sz * 0.64, sz * 1.28, sz * 1.28, Color.new(r, g, b, Math.round(58 * ga)));
+        if ((state.lanePop[l] > 0.16 || state.laneHeld[l]) && glowTex) {
+            const ga = Math.min(1, state.lanePop[l] * 0.45 + (state.laneHeld[l] ? 0.25 : 0));
+            drawTexRect(glowTex, rx - sz * 0.58, hitY - sz * 0.58, sz * 1.16, sz * 1.16, rgba(r, g, b, Math.round(34 * ga)));
         }
         const recTint = state.laneHeld[l]
-            ? Color.new(Math.min(255, Math.round(190 + r * 0.25)), Math.min(255, Math.round(190 + g * 0.25)), Math.min(255, Math.round(190 + b * 0.25)), 255)
-            : Color.new(255, 255, 255, 245);
+            ? Color.new(Math.min(255, Math.round(205 + r * 0.2)), Math.min(255, Math.round(205 + g * 0.2)), Math.min(255, Math.round(205 + b * 0.2)), 255)
+            : rgba(255, 255, 255, 240);
         drawTexRect(recTex, rx - sz * 0.5, hitY - sz * 0.5, sz, sz, recTint);
-        queueText(LANE_NAMES[l], rx, hitY + recSize * 0.72, Color.new(210, 232, 245, 210), 0.55, true);
+        queueText(LANE_NAMES[l], rx, hitY + recSize * 0.72, rgba(215, 236, 248, 200), 0.54, true);
     }
 
     // 4C. Active Player Sustain Tails (notes already hit and currently being held)
@@ -1035,14 +1020,14 @@ function drawFnfScreen() {
         const endDt = (h.t + h.sus) - state.songMs;
         if (endDt <= 0) continue;
         const rx = recStartX + l * recGap;
-        const tailTop = Math.max(playTop + 4, hitY - endDt * pxPerMs);
-        const hw = Math.max(8, Math.round(recSize * 0.3));
+        const tailTop = Math.max(2, hitY - endDt * pxPerMs);
+        const hw = Math.max(8, Math.round(recSize * 0.28));
         const [r, g, b] = LANE_RGB[l];
-        fillRect(rx - hw * 0.5, tailTop, hw, Math.max(0, hitY - tailTop), Color.new(r, g, b, 200));
-        drawTexRect(capTex, rx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(255, 255, 255, 225));
+        fillRect(rx - hw * 0.5, tailTop, hw, Math.max(0, hitY - tailTop), rgba(r, g, b, 195));
+        drawTexRect(capTex, rx - hw * 0.5, tailTop - hw * 0.5, hw, hw, rgba(255, 255, 255, 225));
     }
 
-    // 4D. Incoming Player Minimal Circle Notes (Downscroll into Centered Receptors!)
+    // 4D. Incoming Player Minimal Circle Notes (clean sharp circles, zero washout glow!)
     for (let i = state.pCursor; i < state.playerNotes.length; i++) {
         const pn = state.playerNotes[i];
         if (pn.hit || pn.missed) continue;
@@ -1054,127 +1039,82 @@ function drawFnfScreen() {
 
         // Sustain tail above head
         if (pn.sus > 0) {
-            const tailTop = Math.max(playTop + 2, ny - pn.sus * pxPerMs);
+            const tailTop = Math.max(2, ny - pn.sus * pxPerMs);
             const tailBot = Math.min(sh, ny);
-            if (tailBot > playTop + 2 && tailTop < sh) {
-                const hw = Math.max(8, Math.round(recSize * 0.3));
-                fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, tailBot - tailTop), Color.new(r, g, b, 175));
-                if (tailTop > playTop + 4) {
-                    drawTexRect(capTex, nx - hw * 0.5, tailTop - hw * 0.5, hw, hw, Color.new(r, g, b, 215));
+            if (tailBot > 2 && tailTop < sh) {
+                const hw = Math.max(8, Math.round(recSize * 0.28));
+                fillRect(nx - hw * 0.5, tailTop, hw, Math.max(0, tailBot - tailTop), rgba(r, g, b, 180));
+                if (tailTop > 4) {
+                    drawTexRect(capTex, nx - hw * 0.5, tailTop - hw * 0.5, hw, hw, rgba(r, g, b, 215));
                 }
             }
         }
 
-        if (ny < playTop - recSize * 0.4 || ny > sh + recSize * 0.5) continue;
+        if (ny < -recSize * 0.4 || ny > sh + recSize * 0.5) continue;
         const ns = recSize * 0.94;
-        if (glowTex) {
-            drawTexRect(glowTex, nx - ns * 0.60, ny - ns * 0.60, ns * 1.20, ns * 1.20, Color.new(r, g, b, 36));
-        }
         drawTexRect(noteTex, nx - ns * 0.5, ny - ns * 0.5, ns, ns, Color.new(r, g, b, 255));
     }
 
-    // 5. Floating Hit Judgement & Countdown Text
+    // 5. Floating Hit Judgement, Combo & Countdown Text
     if (state.phase === 'countdown') {
         const beatsLeft = Math.ceil(-state.songMs / BEAT_MS);
         const label = beatsLeft >= 1 ? String(beatsLeft) : 'GO!';
         const col = beatsLeft >= 1 ? Color.new(95, 245, 255, 255) : Color.new(120, 255, 165, 255);
-        queueText(label, sw * 0.5, playTop + playH * 0.36, col, 2.2, true);
+        queueText(label, sw * 0.5, sh * 0.36, col, 2.2, true);
     } else if (state.judgeTimer > 0 && state.lastJudge) {
         const [jr, jg, jb] = state.lastJudgeCol;
         const alpha = Math.min(255, state.judgeTimer * 14);
-        const lift = (32 - Math.min(32, state.judgeTimer)) * 0.6;
-        queueText(state.lastJudge, sw * 0.5, hitY - recSize * 1.45 - lift, Color.new(jr, jg, jb, alpha), 1.05, true);
+        const lift = (32 - Math.min(32, state.judgeTimer)) * 0.5;
+        const jText = state.combo > 1 ? `${state.lastJudge}  ${state.combo}x` : state.lastJudge;
+        queueText(jText, sw * 0.5, hitY - recSize * 1.45 - lift, rgba(jr, jg, jb, alpha), 0.96, true);
     }
 
-    // Bottom center status footer (matches screenshot!)
-    queueText(`SCROLL ${scrollSpeed.toFixed(1)}  -  CIRCLE  -  NO-MISS`, sw * 0.5, sh - 16, Color.new(175, 215, 228, 170), 0.52, true);
-
-    // 6. Top HUD Header Bar (exact screenshot layout!)
-    fillRect(0, 0, sw, headerH, Color.new(10, 13, 22, 240));
-
-    // Left: Song title & subtitle
-    queueText(FINAL_STRETCH_META.title, 16, 8, Color.new(250, 252, 255, 255), 0.92, false);
-    queueText(FINAL_STRETCH_META.subtitle, 16, 30, Color.new(150, 168, 190, 235), 0.58, false);
-
-    // Center metrics: SCORE | COMBO | ACCURACY
-    const accStr = currentAccuracy().toFixed(1) + '%';
-    const mx1 = Math.round(sw * 0.39), mx2 = Math.round(sw * 0.55), mx3 = Math.round(sw * 0.70);
-    queueText('SCORE', mx1, 6, Color.new(150, 168, 190, 225), 0.52, false);
-    queueText(String(state.score), mx1, 22, Color.new(250, 252, 255, 255), 0.95, false);
-
-    queueText('COMBO', mx2, 6, Color.new(150, 168, 190, 225), 0.52, false);
-    queueText(`${state.combo}x`, mx2, 22, Color.new(88, 245, 255, 255), 0.95, false);
-
-    queueText('ACCURACY', mx3, 6, Color.new(150, 168, 190, 225), 0.52, false);
-    queueText(accStr, mx3, 22, Color.new(250, 252, 255, 255), 0.95, false);
-
-    // Far-right: Pause button
-    const pbW = 82, pbH = Math.max(30, headerH - 18);
-    const pbX = sw - pbW - 14, pbY = Math.round((headerH - pbH) * 0.5);
-    state.pauseBtnBounds = { x: pbX, y: pbY, w: pbW, h: pbH };
-    fillRect(pbX - 2, pbY - 2, pbW + 4, pbH + 4, Color.new(130, 118, 175, 235));
-    fillRect(pbX, pbY, pbW, pbH, Color.new(54, 46, 86, 245));
-    queueText('Pause', pbX + pbW * 0.5, pbY + pbH * 0.5 + 1, Color.new(245, 248, 255, 255), 0.72, true);
-
-    // Glowing cyan song progress bar
-    const prog = Math.max(0, Math.min(1, state.songMs / FINAL_STRETCH_META.durationMs));
-    fillRect(0, headerH, sw, progH, Color.new(22, 34, 48, 245));
-    fillRect(0, headerH, Math.round(sw * prog), progH, Color.new(92, 246, 255, 255));
-
-    // Sub-header strip (misses | centered hint | timer)
-    const subY = headerH + progH;
-    fillRect(0, subY, sw, subH, Color.new(8, 12, 20, 220));
-    const missCol = state.misses > 0 ? Color.new(255, 90, 105, 255) : Color.new(185, 215, 228, 220);
-    queueText(`${state.misses} misses (NO-MISS)`, 14, subY + 3, missCol, 0.54, false);
-    queueText('FOUR FIXED TOUCH BOXES - NOTES IN THE CENTER', sw * 0.5, subY + subH * 0.5, Color.new(90, 242, 255, 235), 0.56, true);
-    const remain = Math.max(0, FINAL_STRETCH_META.durationMs - Math.max(0, state.songMs));
-    queueText(formatTimer(remain), sw - 46, subY + 3, Color.new(205, 225, 238, 225), 0.56, false);
-
-    // 7. Pause Overlay Modal
+    // 6. Pause Overlay Modal (triggered via Esc or app backgrounding)
     state.menuButtons = [];
     if (state.phase === 'paused') {
-        fillRect(0, 0, sw, sh, Color.new(6, 8, 16, 185));
+        fillRect(0, 0, sw, sh, rgba(6, 8, 16, 185));
         const mw = Math.min(340, sw - 40), mh = 220;
         const mx = Math.round((sw - mw) * 0.5), my = Math.round((sh - mh) * 0.5);
-        fillRect(mx - 3, my - 3, mw + 6, mh + 6, Color.new(92, 240, 255, 235));
-        fillRect(mx, my, mw, mh, Color.new(16, 20, 34, 245));
+        fillRect(mx - 3, my - 3, mw + 6, mh + 6, Color.new(92, 240, 255, 255));
+        fillRect(mx, my, mw, mh, Color.new(16, 20, 34, 255));
         queueText('PAUSED', sw * 0.5, my + 28, Color.new(95, 245, 255, 255), 1.15, true);
 
         const opts = [
-            { label: 'RESUME', col: Color.new(34, 96, 118, 245), fn: () => togglePause() },
-            { label: 'RESTART', col: Color.new(62, 54, 112, 245), fn: () => restartDuel() },
-            { label: 'GIVE UP (BF LEAVES)', col: Color.new(128, 36, 52, 245), fn: () => abortFnfDuel(true) },
+            { label: 'RESUME', col: Color.new(34, 96, 118, 255), fn: () => togglePause() },
+            { label: 'RESTART', col: Color.new(62, 54, 112, 255), fn: () => restartDuel() },
+            { label: 'GIVE UP (BF LEAVES)', col: Color.new(128, 36, 52, 255), fn: () => abortFnfDuel(true) },
         ];
         opts.forEach((o, idx) => {
             const bw = mw - 44, bh = 38, bx = mx + 22, by = my + 62 + idx * 48;
-            fillRect(bx - 2, by - 2, bw + 4, bh + 4, Color.new(210, 240, 255, 195));
+            fillRect(bx - 2, by - 2, bw + 4, bh + 4, Color.new(210, 240, 255, 255));
             fillRect(bx, by, bw, bh, o.col);
             queueText(o.label, bx + bw * 0.5, by + bh * 0.5 + 1, Color.new(250, 252, 255, 255), 0.72, true);
             state.menuButtons.push({ x: bx, y: by, w: bw, h: bh, fn: o.fn });
         });
     }
 
-    // 8. Instant-Fail or Full-Combo Victory Result Modal
+    // 7. Instant-Fail or Full-Combo Victory Result Modal
     if (state.phase === 'failed' || state.phase === 'victory') {
         const win = state.phase === 'victory';
-        fillRect(0, 0, sw, sh, Color.new(6, 8, 16, 195));
+        const accStr = currentAccuracy().toFixed(1) + '%';
+        fillRect(0, 0, sw, sh, rgba(6, 8, 16, 195));
         const mw = Math.min(440, sw - 36), mh = 210;
         const mx = Math.round((sw - mw) * 0.5), my = Math.round((sh - mh) * 0.5);
-        const border = win ? Color.new(90, 255, 215, 250) : Color.new(255, 80, 100, 250);
+        const border = win ? Color.new(90, 255, 215, 255) : Color.new(255, 80, 100, 255);
         fillRect(mx - 3, my - 3, mw + 6, mh + 6, border);
-        fillRect(mx, my, mw, mh, Color.new(14, 18, 30, 248));
+        fillRect(mx, my, mw, mh, Color.new(14, 18, 30, 255));
 
         const title = win ? 'FULL COMBO - VICTORY!' : 'MISS! CHALLENGE FAILED';
         const sub = win
-            ? 'You beat Final Stretch with 0 misses! Boyfriend dropped his Mic Stick!'
+            ? 'You beat Blammed (Hard) with 0 misses! Boyfriend dropped his Mic Stick!'
             : 'You missed a note - Boyfriend vanished from the world!';
         queueText(title, sw * 0.5, my + 34, border, 1.15, true);
-        queueText(sub, sw * 0.5, my + 68, Color.new(235, 242, 250, 245), 0.62, true);
+        queueText(sub, sw * 0.5, my + 68, Color.new(235, 242, 250, 255), 0.62, true);
 
-        const pct = Math.min(100, Math.max(0, Math.round((state.songMs / FINAL_STRETCH_META.durationMs) * 100)));
+        const pct = Math.min(100, Math.max(0, Math.round((state.songMs / FNF_SONG_META.durationMs) * 100)));
         queueText(`Score: ${state.score}   Max Combo: ${state.maxCombo}x   Accuracy: ${accStr}`, sw * 0.5, my + 114, Color.new(140, 242, 255, 255), 0.68, true);
-        queueText(`Song Progress: ${win ? 100 : pct}%   Notes Hit: ${state.hits}/${FINAL_STRETCH_META.playerCount}`, sw * 0.5, my + 142, Color.new(195, 210, 228, 235), 0.62, true);
-        queueText('Tap anywhere to return to Terraria', sw * 0.5, my + 182, Color.new(175, 185, 200, 220), 0.6, true);
+        queueText(`Song Progress: ${win ? 100 : pct}%   Notes Hit: ${state.hits}/${FNF_SONG_META.playerCount}`, sw * 0.5, my + 142, Color.new(195, 210, 228, 255), 0.62, true);
+        queueText('Tap anywhere to return to Terraria', sw * 0.5, my + 182, Color.new(175, 185, 200, 255), 0.6, true);
     }
 
     flushTexts();
@@ -1295,7 +1235,7 @@ function handleFnfChat(player, rawText) {
     if (sub === 'speed') {
         const v = Number(parts[2]);
         if (!Number.isFinite(v) || v < 1.2 || v > 5.0) {
-            chatMsg(`[FNF] Current scroll speed: ${scrollSpeed.toFixed(1)} (default ${FINAL_STRETCH_META.speed}). Usage: /fnf speed <1.2..5.0>`, 110, 235, 255);
+            chatMsg(`[FNF] Current scroll speed: ${scrollSpeed.toFixed(1)} (default ${FNF_SONG_META.speed}). Usage: /fnf speed <1.2..5.0>`, 110, 235, 255);
             return true;
         }
         scrollSpeed = Math.round(v * 10) / 10;
@@ -1304,7 +1244,7 @@ function handleFnfChat(player, rawText) {
     }
 
     if (sub === 'help') {
-        chatMsg('[FNF] Commands: /fnf (spawn Boyfriend & start Final Stretch) | /fnf speed <1.2..5.0> | /fnf stop', 110, 235, 255);
+        chatMsg('[FNF] Commands: /fnf (spawn Boyfriend & start Blammed Hard) | /fnf speed <1.2..5.0> | /fnf stop', 110, 235, 255);
         return true;
     }
 
@@ -1319,7 +1259,7 @@ function handleFnfChat(player, rawText) {
                 Math.round(p.position.Y + p.height),
                 bfType, 0, 0, 0, 0, 0, p.whoAmI
             );
-            chatMsg('[FNF] Boyfriend challenges you to Final Stretch (0 misses to win)!', 95, 245, 255);
+            chatMsg('[FNF] Boyfriend challenges you to Blammed (Hard) - 0 misses to win!', 95, 245, 255);
             return true;
         } catch (e) {
             tl.log('[FNF] /fnf spawn failed: ' + e);
