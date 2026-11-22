@@ -1,7 +1,7 @@
 import { Terraria } from './../../../../TL/ModImports.js';
 import { StickItem } from './../../../Sticks/StickItem.js';
 
-// Currently unobtainable; Reimu's boss encounter is planned for a future update.
+// Guaranteed legendary drop from Reimu Hakurei's Touhou Spell Card Danmaku battle!
 export class HakureiGohei extends StickItem {
     constructor() { super(); this.Texture = 'Items/Weapons/Stick/HakureiGohei'; }
     StickProjectileName = 'HakureiGoheiProjectile';
