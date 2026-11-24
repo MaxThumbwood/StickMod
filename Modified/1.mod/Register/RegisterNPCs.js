@@ -8,6 +8,7 @@ import { SailorMoonBoss } from './../Content/NPCs/Bosses/SailorMoonBoss.js';
 import { MonkeyKingBoss } from './../Content/NPCs/Bosses/MonkeyKingBoss.js';
 import { BoyfriendBoss } from './../Content/NPCs/Bosses/BoyfriendBoss.js';
 import { ReimuBoss } from './../Content/NPCs/Bosses/ReimuBoss.js';
+import { GilgameshBoss } from './../Content/NPCs/Bosses/GilgameshBoss.js';
 
 export function RegisterNPCs() {
     ModNPC.register(Stickwright);
@@ -18,4 +19,5 @@ export function RegisterNPCs() {
     ModNPC.register(MonkeyKingBoss);
     ModNPC.register(BoyfriendBoss);
     ModNPC.register(ReimuBoss);
+    ModNPC.register(GilgameshBoss);
 }

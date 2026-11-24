@@ -1,6 +1,6 @@
 import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModNPC } from './../../TL/ModNPC.js';
-import { getDanmakuState } from './ReimuDanmaku.js';
+import { getDanmakuState, tickDanmakuEffects } from './ReimuDanmaku.js';
 
 const { Main, Utils } = Terraria;
 const { Color, Rectangle, Vector2, Effects } = Modules;
@@ -37,7 +37,7 @@ function measureStr(t) {
     }
 }
 
-function drawText(sb, t, x, y, col, scale = 0.72, align = 'left') {
+function drawText(sb, t, x, y, col, scale = 0.72, align = 'left', borderAlpha = 1) {
     const font = Terraria.GameContent.FontAssets.MouseText.Value;
     const origin = tmpOrigin || (tmpOrigin = Vector2.new(0, 0));
     const str = String(t);
@@ -45,7 +45,7 @@ function drawText(sb, t, x, y, col, scale = 0.72, align = 'left') {
     if (align === 'center') px -= measureStr(str).x * scale * 0.5;
     else if (align === 'right') px -= measureStr(str).x * scale;
     try {
-        Utils[DRAW_TEXT](sb, font, str, px, y, col, Color.new(16, 6, 12, 235), origin, scale);
+        Utils[DRAW_TEXT](sb, font, str, px, y, col, rgba(16, 6, 12, 235 * borderAlpha), origin, scale);
     } catch (_) { }
 }
 
@@ -157,10 +157,10 @@ function drawDanmakuHud() {
             }
         } catch (_) { }
 
-        drawText(sb, 'SPELL CARD', cx + 70, cy + 7, rgba(255, 216, 108, 255 * alpha), 0.56, 'left');
-        drawText(sb, s.cutInTitle, cx + 70, cy + 22, rgba(255, 246, 248, 255 * alpha), 0.78, 'left');
+        drawText(sb, 'SPELL CARD', cx + 70, cy + 7, rgba(255, 216, 108, 255 * alpha), 0.56, 'left', alpha);
+        drawText(sb, s.cutInTitle, cx + 70, cy + 22, rgba(255, 246, 248, 255 * alpha), 0.78, 'left', alpha);
         if (s.cutInSub) {
-            drawText(sb, s.cutInSub, cx + 70, cy + 44, rgba(255, 168, 186, 235 * alpha), 0.52, 'left');
+            drawText(sb, s.cutInSub, cx + 70, cy + 44, rgba(255, 168, 186, 235 * alpha), 0.52, 'left', alpha);
         }
     }
 
@@ -168,14 +168,14 @@ function drawDanmakuHud() {
     if (s.bonusTicks > 0 && s.bonusText) {
         const a = Math.min(1, s.bonusTicks / 24, (150 - s.bonusTicks + 1) / 12);
         const by = Math.round(sh * 0.28 - (1 - a) * 10);
-        const bw = 310, bh = 46;
+        const bw = 320, bh = 46;
         const bx = Math.round((sw - bw) * 0.5);
         fillRect(sb, bx, by, bw, bh, rgba(24, 10, 18, 195 * a));
         fillRect(sb, bx, by, bw, 2, rgba(255, 224, 104, 240 * a));
         fillRect(sb, bx, by + bh - 2, bw, 2, rgba(255, 224, 104, 240 * a));
-        drawText(sb, s.bonusText, sw * 0.5, by + 7, rgba(255, 230, 118, 255 * a), 0.76, 'center');
+        drawText(sb, s.bonusText, sw * 0.5, by + 7, rgba(255, 230, 118, 255 * a), 0.76, 'center', a);
         if (s.bonusSub) {
-            drawText(sb, s.bonusSub, sw * 0.5, by + 27, rgba(245, 236, 242, 240 * a), 0.56, 'center');
+            drawText(sb, s.bonusSub, sw * 0.5, by + 27, rgba(245, 236, 242, 240 * a), 0.56, 'center', a);
         }
     }
 }
@@ -216,7 +216,10 @@ export function InitReimuDanmakuUI() {
         });
         Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
             const res = original(...args);
-            try { if (!layer || ++tick % 120 === 0) ensureLayer(); } catch (_) { }
+            try {
+                if (!layer || ++tick % 120 === 0) ensureLayer();
+                if (!Main.gameMenu && !Main.gamePaused) tickDanmakuEffects();
+            } catch (_) { }
             return res;
         });
     } catch (e) {

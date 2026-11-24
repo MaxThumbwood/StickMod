@@ -117,7 +117,9 @@
         "HakureiGohei": "Hakurei Gohei",
         "FunkinBoomboxSummon": "Funkin' Boombox",
         "BoyfriendMicStick": "Funkin' Mic Stick",
-        "HakureiOffering": "Hakurei Offering"
+        "HakureiOffering": "Hakurei Offering",
+        "KeyOfBabiluSummon": "Key of the King's Law (Bab-ilu)",
+        "EaSwordStick": "Ea, Sword of Rupture"
     },
     "ItemTooltip": {
         "WoodenStick": "[Stick] Melee subclass\nTap: Stab, Swing, Stab combo\nHold and release: wide swing\nHold longer: twirl it, release for a heavy swing",
@@ -237,7 +239,9 @@
         "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs",
         "FunkinBoomboxSummon": "Summons Boyfriend (FNF) for an in-game Blammed (Hard) rhythm duel\nConsumable; single-player only\nClear the full chart with ZERO misses to win - any miss makes Boyfriend vanish!",
         "BoyfriendMicStick": "[Stick] Boyfriend's rhythm microphone stand\nTap: rhythmic combo firing homing neon musical notes\nWide swing: Four-Note Chord unleashes a 4-note colored fan\nTwirl: Freestyle Solo fires rapid musical notes on beat\nHeavy swing: Drop the Mic unleashes a bass-drop 8-note chorus burst\n'Beep boop bap!'",
-        "HakureiOffering": "Summons Reimu Hakurei for a Touhou Spell Card Danmaku boss battle\nConsumable; Hardmode single-player only\nDodge bullet curtains with your glowing center hitbox and capture Spell Cards for bonus gold!"
+        "HakureiOffering": "Summons Reimu Hakurei for a Touhou Spell Card Danmaku boss battle\nConsumable; Hardmode single-player only\nDodge bullet curtains with your glowing center hitbox and capture Spell Cards for bonus gold!",
+        "KeyOfBabiluSummon": "Summons Gilgamesh, King of Heroes\nConsumable; Hardmode single-player only\nAt 30% HP he becomes IMMUNE and chants Enuma Elish — survive until 0.0s to win!",
+        "EaSwordStick": "[Stick] Gilgamesh's primordial Sword of Rupture\nLight attacks: opens Gate of Babylon portals firing randomized legendary blades\nWide swing: unleashes three piercing Ea Rupture Slash crescents\nTwirl: spins Ea's obsidian drums and strikes nearby foes with crimson lightning\nHeavy swing: fires a sweeping Enuma Elish rupture beam"
     },
     "ProjectileName": {
         "WoodenStickProjectile": "Wooden Stick",
@@ -481,7 +485,11 @@
         "ReimuFantasyOrb": "Fantasy Seal",
         "MonkeyBossProj": "Monkey King Strike",
         "BoyfriendMicStickProjectile": "Funkin' Mic Stick",
-        "FnfSoundNote": "Funkin' Sound Note"
+        "FnfSoundNote": "Funkin' Sound Note",
+        "EaSwordStickProjectile": "Ea, Sword of Rupture",
+        "GobWeaponProj": "Gate of Babylon",
+        "EaPlayerSlash": "Rupture Slash",
+        "EaPlayerBeam": "Enuma Elish"
     },
     "BuffName": {
         "GazeCooldown": "Cthulhu Dash Cooldown",
@@ -511,7 +519,8 @@
         "NamiBoss": "Nami",
         "MonkeyKingBoss": "Monkey King",
         "BoyfriendBoss": "Boyfriend",
-        "ReimuBoss": "Reimu Hakurei"
+        "ReimuBoss": "Reimu Hakurei",
+        "GilgameshBoss": "Gilgamesh, King of Heroes"
     },
     "Bestiary": {
         "Stickwright": "A whittler who swears any stick can beat any sword. She sells grips, wraps and charms that only a stick-wielder can use, and knows where every stick in the world can be found."
@@ -721,7 +730,9 @@
             "FourStarSummon": "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode).",
             "FunkinBoomboxSummon": "Craft at an Iron / Lead Anvil from 10 Wood, 5 Iron / Lead Bars, and 5 Fallen Stars. Summons Boyfriend for a 0-miss Blammed (Hard) FNF rhythm duel.",
             "BoyfriendMicStick": "Guaranteed drop from Boyfriend (FNF). Craft a Funkin' Boombox at an Anvil and clear Blammed (Hard) with ZERO misses (any miss ends the challenge).",
-            "HakureiOffering": "Craft at a Mythril / Orichalcum Anvil from 5 Souls of Light, 5 Silk, and 1 Gold Coin. Summons Reimu Hakurei for a Touhou Spell Card Danmaku boss battle (Hardmode)."
+            "HakureiOffering": "Craft at a Mythril / Orichalcum Anvil from 5 Souls of Light, 5 Silk, and 1 Gold Coin. Summons Reimu Hakurei for a Touhou Spell Card Danmaku boss battle (Hardmode).",
+            "EaSwordStick": "Guaranteed drop from Gilgamesh, King of Heroes. Craft the Key of the King's Law (Bab-ilu) at a Mythril / Orichalcum Anvil in Hardmode and endure his 30% HP Enuma Elish climax.",
+            "KeyOfBabiluSummon": "Craft at a Mythril / Orichalcum Anvil from 5 Souls of Light, 5 Souls of Night, 3 Rubies, and 5 Gold Coins. Summons Gilgamesh, King of Heroes (Hardmode)."
         }
     },
     "SailorMoonIntro": {

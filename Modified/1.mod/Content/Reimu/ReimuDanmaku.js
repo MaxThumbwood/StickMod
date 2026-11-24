@@ -10,10 +10,8 @@ const { Main } = Terraria;
 const { Color, Rectangle, Vector2, Effects } = Modules;
 
 const NC = (ns, name) => { try { return new NativeClass(ns, name); } catch (_) { return null; } };
-const SpriteSortMode = NC('Microsoft.Xna.Framework.Graphics', 'SpriteSortMode');
 const SoundEngine = NC('Terraria.Audio', 'SoundEngine');
 
-const BEGIN = 'void Begin(SpriteSortMode sortMode, BlendState blendState, SamplerState samplerState, DepthStencilState depthStencilState, RasterizerState rasterizerState, Effect effect, Nullable`1 transformMatrix, bool defferedBatch)';
 const DRAW_V = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 sourceRectangle, Color color, float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)';
 const DRAW_RECT = 'void Draw(Texture2D texture, Rectangle destinationRectangle, Color color)';
 const HURT_SIG = 'double Hurt(PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable)';
@@ -183,6 +181,13 @@ export function endDanmakuSession(asVictory = false) {
     session.beams.length = 0;
     session.orbitOrbs = [];
     session.cutInTicks = 0;
+    if (!asVictory) {
+        session.bursts.length = 0;
+        session.sparks.length = 0;
+        session.bonusTicks = 0;
+        session.bonusText = '';
+        session.bonusSub = '';
+    }
 }
 
 export function announceSpellCard(phaseIndex, title, sub, timerSec, cardsLeft) {
@@ -381,8 +386,6 @@ export function tickDanmaku(npc, player) {
     if (!session.active) return;
     session.age++;
     session.barrierAlpha = Math.min(1, session.barrierAlpha + 0.035);
-    if (session.cutInTicks > 0) session.cutInTicks--;
-    if (session.bonusTicks > 0) session.bonusTicks--;
 
     if (player && player.active && !player.dead) {
         applyTouhouFlightAndArena(player);
@@ -559,7 +562,35 @@ export function tickDanmaku(npc, player) {
         }
     }
 
-    // 3. Step Bullet-Clear starburst particles & Graze sparks
+    // 3. Step Bullet-Clear starbursts, Graze sparks & HUD toast timers
+    tickDanmakuEffects();
+}
+
+let lastFxTick = -1;
+
+// Runs once per game tick both during the fight AND after Reimu is defeated so stars & bonus banners fade cleanly!
+export function tickDanmakuEffects() {
+    const curTick = Number(Main.GameUpdateCount) || 0;
+    if (curTick === lastFxTick) return;
+    lastFxTick = curTick;
+
+    // Safety guard: if Reimu disappeared unexpectedly without OnKill, clean up active arena/bullets
+    if (session.active) {
+        const n = session.npcId >= 0 && session.npcId < Main.maxNPCs ? Main.npc[session.npcId] : null;
+        if (!n || !n.active || n.life <= 0) {
+            endDanmakuSession(false);
+        }
+    }
+
+    if (session.cutInTicks > 0) session.cutInTicks--;
+    if (session.bonusTicks > 0) {
+        session.bonusTicks--;
+        if (session.bonusTicks === 0) {
+            session.bonusText = '';
+            session.bonusSub = '';
+        }
+    }
+
     for (let i = session.bursts.length - 1; i >= 0; i--) {
         const p = session.bursts[i];
         p.age++;
@@ -582,73 +613,80 @@ export function tickDanmaku(npc, player) {
 }
 
 // ---------------- World-Space Touhou Danmaku Renderer ----------------
-function drawDanmakuWorld() {
+let lastPlayerPassTick = -999;
+
+function drawDanmakuBarrier() {
+    if (!session.active || session.barrierAlpha <= 0.02 || Main.gameMenu) return;
+    const sb = Main.spriteBatch;
+    if (!sb) return;
+    try {
+        const sx = Main.screenPosition.X;
+        const sy = Main.screenPosition.Y;
+        const pix = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+        const barrierTex = projTexture('ReimuBarrier');
+
+        const ba = session.barrierAlpha;
+        const left = session.cx - ARENA_HALF_W - sx;
+        const right = session.cx + ARENA_HALF_W - sx;
+        const top = session.cy - ARENA_HALF_H - sy;
+        const bot = session.cy + ARENA_HALF_H - sy;
+        const w = ARENA_HALF_W * 2;
+        const h = ARENA_HALF_H * 2;
+
+        // Subtle dimmed shrine perimeter just outside the barrier (readable without darkening the fight!)
+        const dimCol = rgba(26, 6, 18, 92 * ba);
+        const pad = 420;
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(top - pad), Math.round(w + pad * 2), pad), dimCol);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(bot), Math.round(w + pad * 2), pad), dimCol);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(top), pad, Math.round(h)), dimCol);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(right), Math.round(top), pad, Math.round(h)), dimCol);
+
+        // Glowing crimson-and-white double sacred barrier lines
+        const pulse = 0.78 + Math.sin(session.age * 0.09) * 0.22;
+        const outerLine = rgba(255, 58, 88, 175 * ba * pulse);
+        const innerLine = rgba(255, 240, 244, 195 * ba);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(top - 2), Math.round(w + 4), 4), outerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(bot - 2), Math.round(w + 4), 4), outerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(top), 4, Math.round(h)), outerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(right - 2), Math.round(top), 4, Math.round(h)), outerLine);
+
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(top), Math.round(w), 1), innerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(bot), Math.round(w), 1), innerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(top), 1, Math.round(h)), innerLine);
+        sb[DRAW_RECT](pix, Rectangle.new(Math.round(right), Math.round(top), 1, Math.round(h)), innerLine);
+
+        // Rotating miniature Hakurei Barrier corner seals
+        if (barrierTex) {
+            const bo = Vector2.new(barrierTex.Width * 0.5, barrierTex.Height * 0.5);
+            const bsc = Vector2.new(0.28, 0.28);
+            const cCol = rgba(255, 190, 200, 175 * ba);
+            const corners = [[left, top], [right, top], [left, bot], [right, bot]];
+            for (let c = 0; c < 4; c++) {
+                sb[DRAW_V](barrierTex, Vector2.new(corners[c][0], corners[c][1]), null, cCol,
+                    session.age * (c % 2 === 0 ? 0.025 : -0.025), bo, bsc, Effects.SpriteEffects.None, 0);
+            }
+        }
+    } catch (e) {
+        if (!drawWarned) { drawWarned = true; tl.log('[Reimu] barrier draw error: ' + e); }
+    }
+}
+
+function drawDanmakuForeground(player) {
     if (!session.active && session.bursts.length === 0) return;
     if (Main.gameMenu) return;
 
     const sb = Main.spriteBatch;
-    if (!sb || !SpriteSortMode) return;
+    if (!sb) return;
 
-    let began = false;
     try {
-        sb[BEGIN](SpriteSortMode.Deferred, null, null, null, null, null, Main.Transform, true);
-        began = true;
-
         const sx = Main.screenPosition.X;
         const sy = Main.screenPosition.Y;
         const sw = Main.screenWidth;
         const sh = Main.screenHeight;
-        const pix = Terraria.GameContent.TextureAssets.MagicPixel.Value;
         const glowTex = fxTexture('Glow');
         const beamTex = fxTexture('BeamBody');
-        const barrierTex = projTexture('ReimuBarrier');
 
-        // 1. Hakurei Shrine Barrier Arena Borders & Corner Seals
-        if (session.active && session.barrierAlpha > 0.02) {
-            const ba = session.barrierAlpha;
-            const left = session.cx - ARENA_HALF_W - sx;
-            const right = session.cx + ARENA_HALF_W - sx;
-            const top = session.cy - ARENA_HALF_H - sy;
-            const bot = session.cy + ARENA_HALF_H - sy;
-            const w = ARENA_HALF_W * 2;
-            const h = ARENA_HALF_H * 2;
-
-            // Subtle dimmed shrine perimeter just outside the barrier (readable without darkening the fight!)
-            const dimCol = rgba(26, 6, 18, 92 * ba);
-            const pad = 420;
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(top - pad), Math.round(w + pad * 2), pad), dimCol);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(bot), Math.round(w + pad * 2), pad), dimCol);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - pad), Math.round(top), pad, Math.round(h)), dimCol);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(right), Math.round(top), pad, Math.round(h)), dimCol);
-
-            // Glowing crimson-and-white double sacred barrier lines
-            const pulse = 0.78 + Math.sin(session.age * 0.09) * 0.22;
-            const outerLine = rgba(255, 58, 88, 175 * ba * pulse);
-            const innerLine = rgba(255, 240, 244, 195 * ba);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(top - 2), Math.round(w + 4), 4), outerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(bot - 2), Math.round(w + 4), 4), outerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left - 2), Math.round(top), 4, Math.round(h)), outerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(right - 2), Math.round(top), 4, Math.round(h)), outerLine);
-
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(top), Math.round(w), 1), innerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(bot), Math.round(w), 1), innerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(left), Math.round(top), 1, Math.round(h)), innerLine);
-            sb[DRAW_RECT](pix, Rectangle.new(Math.round(right), Math.round(top), 1, Math.round(h)), innerLine);
-
-            // Rotating miniature Hakurei Barrier corner seals
-            if (barrierTex) {
-                const bo = Vector2.new(barrierTex.Width * 0.5, barrierTex.Height * 0.5);
-                const bsc = Vector2.new(0.28, 0.28);
-                const cCol = rgba(255, 190, 200, 175 * ba);
-                const corners = [[left, top], [right, top], [left, bot], [right, bot]];
-                for (let c = 0; c < 4; c++) {
-                    sb[DRAW_V](barrierTex, Vector2.new(corners[c][0], corners[c][1]), null, cCol,
-                        session.age * (c % 2 === 0 ? 0.025 : -0.025), bo, bsc, Effects.SpriteEffects.None, 0);
-                }
-            }
-        }
-
-        // 2. Telegraphed Shrine Beams (warning sightlines -> active luminous lasers)
+        // 1. Telegraphed Shrine Beams (warning sightlines -> active luminous lasers)
         if (beamTex && session.beams.length > 0) {
             const bo = Vector2.new(0, beamTex.Height * 0.5);
             for (let i = 0; i < session.beams.length; i++) {
@@ -676,7 +714,7 @@ function drawDanmakuWorld() {
             }
         }
 
-        // 3. Orbiting Fantasy Nature Orbs around Reimu (Phase 4)
+        // 2. Orbiting Fantasy Nature Orbs around Reimu (Phase 4)
         const fantasyTex = projTexture('ReimuFantasyOrb');
         if (session.orbitOrbs.length > 0 && fantasyTex) {
             const fo = Vector2.new(fantasyTex.Width * 0.5, fantasyTex.Height * 0.5);
@@ -696,7 +734,7 @@ function drawDanmakuWorld() {
             }
         }
 
-        // 4. All Danmaku Bullets (fast single-batch dual-pass: vivid colored rim + bright white Touhou core!)
+        // 3. All Danmaku Bullets (fast single-batch dual-pass: vivid colored rim + bright white Touhou core!)
         const orbTex = fxTexture('ReimuDanmakuOrb');
         const pelletTex = fxTexture('ReimuDanmakuPellet');
         const riceTex = fxTexture('ReimuDanmakuRice');
@@ -758,7 +796,7 @@ function drawDanmakuWorld() {
             }
         }
 
-        // 5. Bullet-Clear Starbursts & Graze Sparks
+        // 4. Bullet-Clear Starbursts & Graze Sparks
         if (starTex && session.bursts.length > 0) {
             const so = Vector2.new(starTex.Width * 0.5, starTex.Height * 0.5);
             for (let i = 0; i < session.bursts.length; i++) {
@@ -780,8 +818,8 @@ function drawDanmakuWorld() {
             }
         }
 
-        // 6. Iconic Glowing Touhou Player Hitbox Dot (drawn RIGHT ON TOP of the player so dodging is razor-sharp!)
-        const p = Main.LocalPlayer;
+        // 5. Iconic Glowing Touhou Player Hitbox Dot (drawn RIGHT ON TOP of the player so dodging is razor-sharp!)
+        const p = player || Main.LocalPlayer;
         const hbTex = fxTexture('ReimuHitboxDot');
         if (session.active && p && p.active && !p.dead && hbTex) {
             const hbo = Vector2.new(hbTex.Width * 0.5, hbTex.Height * 0.5);
@@ -792,25 +830,51 @@ function drawDanmakuWorld() {
         }
     } catch (e) {
         if (!drawWarned) { drawWarned = true; tl.log('[Reimu] danmaku draw error: ' + e); }
-    } finally {
-        if (began) {
-            try { sb['void End()'](); } catch (_) { }
-        }
     }
 }
 
 export function InitReimuDanmaku() {
     if (installed) return;
     installed = true;
+
+    // 1. Draw Hakurei Barrier Arena inside proven Main.DrawNPCs(false) world pass (already-open SpriteBatch)
     try {
-        Main['void DrawDust()'].hook((original, self) => {
-            original(self);
-            if (session.active || session.bursts.length > 0) {
-                drawDanmakuWorld();
+        Main['void DrawNPCs(bool behindTiles)'].hook((original, self, behindTiles) => {
+            original(self || Main.instance, behindTiles);
+            if (!behindTiles && (session.active || session.bursts.length > 0)) {
+                drawDanmakuBarrier();
+                // Fallback: if player overlay pass didn't run recently (e.g. player dead/hidden), still draw bullets!
+                const curTick = Number(Main.GameUpdateCount) || 0;
+                if (curTick - lastPlayerPassTick > 3) {
+                    drawDanmakuForeground(Main.LocalPlayer);
+                }
             }
         });
     } catch (e) {
-        tl.log('[Reimu] DrawDust hook unavailable: ' + e);
+        tl.log('[Reimu] DrawNPCs hook unavailable: ' + e);
+    }
+
+    // 2. Draw Beams, Bullets, Sparks & Glowing Touhou Hitbox Dot RIGHT ON TOP of the player!
+    try {
+        const Layers = new NativeClass('Terraria.DataStructures', 'PlayerDrawLayers');
+        const sig = 'void DrawPlayer_RenderAllLayers(PlayerDrawSet drawinfo, Vector2[] positionalOffsets)';
+        Layers[sig].hook((original, info, offsets) => {
+            const result = original(info, offsets);
+            if (!session.active && session.bursts.length === 0) return result;
+            try {
+                const p = info.drawPlayer;
+                if (!p || !p.active || p.dead || p.whoAmI !== Main.myPlayer || Number(info.shadow) > 0.01) return result;
+                const pos = info.Position;
+                if (!pos || Math.hypot(Number(pos.X) - p.position.X, Number(pos.Y) - p.position.Y) > 120) return result;
+                lastPlayerPassTick = Number(Main.GameUpdateCount) || 0;
+                drawDanmakuForeground(p);
+            } catch (e) {
+                if (!drawWarned) { drawWarned = true; tl.log('[Reimu] player-layer danmaku error: ' + e); }
+            }
+            return result;
+        });
+    } catch (e) {
+        tl.log('[Reimu] PlayerDrawLayers hook unavailable: ' + e);
     }
 }
 
@@ -856,6 +920,9 @@ function handleReimuChat(player, rawText) {
 }
 
 export class ReimuDanmakuSystem extends ModSystem {
+    PostUpdateTime() {
+        try { tickDanmakuEffects(); } catch (_) { }
+    }
     SendMessage(player, message) {
         try {
             if (handleReimuChat(player, message)) return false;

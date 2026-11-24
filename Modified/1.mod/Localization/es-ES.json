@@ -117,7 +117,9 @@
         "HakureiGohei": "Hakurei Gohei",
         "FunkinBoomboxSummon": "Radiocasette Funkin'",
         "BoyfriendMicStick": "Bastón Micrófono Funkin'",
-        "HakureiOffering": "Ofrenda Hakurei"
+        "HakureiOffering": "Ofrenda Hakurei",
+        "KeyOfBabiluSummon": "Llave de la Ley del Rey (Bab-ilu)",
+        "EaSwordStick": "Ea, Espada de la Ruptura"
     },
     "ItemTooltip": {
         "WoodenStick": "[Palo] Subclase cuerpo a cuerpo\nToque: combo de Estocada, Golpe, Estocada\nMantén y suelta: golpe amplio\nMantén más tiempo: hazlo girar y suelta para un golpe fuerte",
@@ -237,7 +239,9 @@
         "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs",
         "FunkinBoomboxSummon": "Invoca a Boyfriend (FNF) para un duelo rítmico de Blammed (Hard)\nConsumible; solo un jugador\n¡Supera el mapa con CERO fallos para ganar o Boyfriend desaparecerá!",
         "BoyfriendMicStick": "[Palo] El pie de micrófono rítmico de Boyfriend\nToque: combo rítmico que dispara notas musicales guiadas de neón\nGolpe amplio: Acorde de Cuatro Notas lanza un abanico de 4 notas\nGiro: Solo de Freestyle dispara notas rápidas al ritmo\nGolpe pesado: Drop the Mic libera una ráfaga de 8 notas\n'¡Beep boop bap!'",
-        "HakureiOffering": "Invoca a Reimu Hakurei para una batalla jefe Danmaku de Cartas de Hechizo estilo Touhou\nConsumible; solo un jugador en Modo Difícil\n¡Esquiva cortinas de balas con tu núcleo brillante y captura Cartas de Hechizo para oro extra!"
+        "HakureiOffering": "Invoca a Reimu Hakurei para una batalla jefe Danmaku de Cartas de Hechizo estilo Touhou\nConsumible; solo un jugador en Modo Difícil\n¡Esquiva cortinas de balas con tu núcleo brillante y captura Cartas de Hechizo para oro extra!",
+        "KeyOfBabiluSummon": "Invoca a Gilgamesh, Rey de los Héroes\nConsumible; solo un jugador en Modo Difícil\nAl 30% de vida se vuelve INMUNE y recita Enuma Elish: ¡sobrevive hasta 0.0s para vencer!",
+        "EaSwordStick": "[Bastón] La primordial Espada de la Ruptura de Gilgamesh\nAtaques ligeros: abre portales de Gate of Babylon que lanzan armas legendarias aleatorias\nGolpe amplio: desata tres ondas cortantes perforantes de Ruptura\nGiro: rota los cilindros de Ea y fulmina enemigos cercanos con relámpagos carmesí\nGolpe pesado: dispara un haz devastador de Enuma Elish"
     },
     "ProjectileName": {
         "WoodenStickProjectile": "Palo de madera",
@@ -481,7 +485,11 @@
         "ReimuFantasyOrb": "Fantasy Seal",
         "MonkeyBossProj": "Golpe del Rey Mono",
         "BoyfriendMicStickProjectile": "Bastón Micrófono Funkin'",
-        "FnfSoundNote": "Nota Musical Funkin'"
+        "FnfSoundNote": "Nota Musical Funkin'",
+        "EaSwordStickProjectile": "Ea, Espada de la Ruptura",
+        "GobWeaponProj": "Gate of Babylon",
+        "EaPlayerSlash": "Corte de Ruptura",
+        "EaPlayerBeam": "Enuma Elish"
     },
     "BuffName": {
         "GazeCooldown": "Recarga del embiste de Cthulhu",
@@ -511,7 +519,8 @@
         "NamiBoss": "Nami",
         "MonkeyKingBoss": "Rey Mono",
         "BoyfriendBoss": "Boyfriend",
-        "ReimuBoss": "Reimu Hakurei"
+        "ReimuBoss": "Reimu Hakurei",
+        "GilgameshBoss": "Gilgamesh, Rey de los Héroes"
     },
     "Bestiary": {
         "Stickwright": "Una talladora que jura que cualquier palo puede vencer a cualquier espada. Vende empuñaduras, vendajes y amuletos que solo puede usar quien empuña un palo, y sabe dónde encontrar cada palo del mundo."
@@ -721,7 +730,9 @@
             "FourStarSummon": "Fabrícalo en un yunque de mithril / oricalco con 3 estrellas caídas, 5 almas de luz y 5 almas de la noche. Invoca a Goku niño (Hardmode).",
             "FunkinBoomboxSummon": "Se fabrica en un yunque de hierro / plomo con 10 de madera, 5 lingotes de hierro / plomo y 5 estrellas caídas. Invoca a Boyfriend para un duelo rítmico sin fallos de Blammed (Hard).",
             "BoyfriendMicStick": "Botín garantizado de Boyfriend (FNF). Fabrica un Radiocasette Funkin' en un yunque y supera Blammed (Hard) con CERO fallos.",
-            "HakureiOffering": "Se fabrica en un yunque de mitrilo / oricalco con 5 almas de luz, 5 de seda y 1 moneda de oro. Invoca a Reimu Hakurei a una batalla Danmaku (Modo Difícil)."
+            "HakureiOffering": "Se fabrica en un yunque de mitrilo / oricalco con 5 almas de luz, 5 de seda y 1 moneda de oro. Invoca a Reimu Hakurei a una batalla Danmaku (Modo Difícil).",
+            "EaSwordStick": "Botín garantizado de Gilgamesh, Rey de los Héroes. Crea la Llave de la Ley del Rey (Bab-ilu) en un Yunque de Mitrilo / Oricalco en Modo Difícil y sobrevive a su Enuma Elish al 30% de vida.",
+            "KeyOfBabiluSummon": "Se crea en un Yunque de Mitrilo / Oricalco con 5 Almas de luz, 5 Almas de noche, 3 Rubíes y 5 Monedas de oro. Invoca a Gilgamesh, Rey de los Héroes (Modo Difícil)."
         }
     },
     "SailorMoonIntro": {

@@ -117,7 +117,9 @@
         "HakureiGohei": "Hakurei Gohei",
         "FunkinBoomboxSummon": "Boombox Funkin'",
         "BoyfriendMicStick": "Bastão Microfone Funkin'",
-        "HakureiOffering": "Oferenda Hakurei"
+        "HakureiOffering": "Oferenda Hakurei",
+        "KeyOfBabiluSummon": "Chave da Lei do Rei (Bab-ilu)",
+        "EaSwordStick": "Ea, Espada da Ruptura"
     },
     "ItemTooltip": {
         "WoodenStick": "[Bastão] Subclasse corpo a corpo\nToque: combo de Estocada, Golpe, Estocada\nSegure e solte: golpe amplo\nSegure por mais tempo: gire-o e solte para um golpe forte",
@@ -237,7 +239,9 @@
         "HakureiGohei": "[Stick] Reimu's purification rod\nLight attacks: homing ofuda\nWide swing: Evil-Sealing Circle damages nearby enemies for 2 seconds\nTwirl: two Yin-Yang Orbs orbit while twirling\nHeavy swing: Fantasy Seal launches six homing orbs",
         "FunkinBoomboxSummon": "Invoca Boyfriend (FNF) para um duelo rítmico de Blammed (Hard)\nConsumível; apenas um jogador\nComplete o mapa com ZERO erros para vencer — qualquer erro faz Boyfriend desaparecer!",
         "BoyfriendMicStick": "[Bastão] O pedestal de microfone rítmico do Boyfriend\nToque: combo rítmico que dispara notas musicais teleguiadas de neon\nGolpe amplo: Acorde de Quatro Notas lança um leque de 4 notas\nGiro: Solo Freestyle dispara notas rápidas no ritmo\nGolpe pesado: Drop the Mic libera uma explosão de 8 notas\n'Beep boop bap!'",
-        "HakureiOffering": "Invoca Reimu Hakurei para uma batalha de chefe Danmaku estilo Touhou\nConsumível; apenas um jogador no Modo Difícil\nDesvie de cortinas de projéteis com seu núcleo brilhante e capture Spell Cards por ouro bônus!"
+        "HakureiOffering": "Invoca Reimu Hakurei para uma batalha de chefe Danmaku estilo Touhou\nConsumível; apenas um jogador no Modo Difícil\nDesvie de cortinas de projéteis com seu núcleo brilhante e capture Spell Cards por ouro bônus!",
+        "KeyOfBabiluSummon": "Invoca Gilgamesh, Rei dos Heróis\nConsumível; apenas um jogador no Modo Difícil\nCom 30% de vida ele fica IMUNE e conjura Enuma Elish — sobreviva até 0.0s para vencer!",
+        "EaSwordStick": "[Bastão] A primordial Espada da Ruptura de Gilgamesh\nAtaques leves: abre portais do Gate of Babylon disparando armas lendárias aleatórias\nGolpe amplo: libera três ondas cortantes perfurantes de Ruptura\nGiro: gira os cilindros de Ea e atinge inimigos próximos com raios carmesim\nGolpe pesado: dispara um feixe devastador de Enuma Elish"
     },
     "ProjectileName": {
         "WoodenStickProjectile": "Bastão de Madeira",
@@ -481,7 +485,11 @@
         "ReimuFantasyOrb": "Fantasy Seal",
         "MonkeyBossProj": "Golpe do Rei Macaco",
         "BoyfriendMicStickProjectile": "Bastão Microfone Funkin'",
-        "FnfSoundNote": "Nota Musical Funkin'"
+        "FnfSoundNote": "Nota Musical Funkin'",
+        "EaSwordStickProjectile": "Ea, Espada da Ruptura",
+        "GobWeaponProj": "Gate of Babylon",
+        "EaPlayerSlash": "Corte da Ruptura",
+        "EaPlayerBeam": "Enuma Elish"
     },
     "BuffName": {
         "GazeCooldown": "Recarga da Investida de Cthulhu",
@@ -511,7 +519,8 @@
         "NamiBoss": "Nami",
         "MonkeyKingBoss": "Rei Macaco",
         "BoyfriendBoss": "Boyfriend",
-        "ReimuBoss": "Reimu Hakurei"
+        "ReimuBoss": "Reimu Hakurei",
+        "GilgameshBoss": "Gilgamesh, Rei dos Heróis"
     },
     "Bestiary": {
         "Stickwright": "Uma entalhadora que jura que qualquer bastão vence qualquer espada. Vende empunhaduras, enrolados e amuletos que só quem usa bastões aproveita, e sabe onde encontrar cada bastão do mundo."
@@ -721,7 +730,9 @@
             "FourStarSummon": "Crie em uma Bigorna de Mithril / Oricalco com 3 Estrelas Cadentes, 5 Almas da Luz e 5 Almas da Noite. Invoca Goku criança (Hardmode).",
             "FunkinBoomboxSummon": "Feito em uma bigorna de ferro / chumbo com 10 madeiras, 5 barras de ferro / chumbo e 5 estrelas cadentes. Invoca Boyfriend para um duelo rítmico sem erros em Blammed (Hard).",
             "BoyfriendMicStick": "Drop garantido do Boyfriend (FNF). Crie um Boombox Funkin' na bigorna e vença Blammed (Hard) com ZERO erros.",
-            "HakureiOffering": "Feito em uma bigorna de mitril / oricalco com 5 almas da luz, 5 sedas e 1 moeda de ouro. Invoca Reimu Hakurei para uma batalha Danmaku (Modo Difícil)."
+            "HakureiOffering": "Feito em uma bigorna de mitril / oricalco com 5 almas da luz, 5 sedas e 1 moeda de ouro. Invoca Reimu Hakurei para uma batalha Danmaku (Modo Difícil).",
+            "EaSwordStick": "Drop garantido de Gilgamesh, Rei dos Heróis. Crie a Chave da Lei do Rei (Bab-ilu) em uma Bigorna de Mithril / Oricalco no Modo Difícil e sobreviva ao clímax de Enuma Elish em 30% de vida.",
+            "KeyOfBabiluSummon": "Crie em uma Bigorna de Mithril / Oricalco com 5 Almas da Luz, 5 Almas da Noite, 3 Rubis e 5 Moedas de Ouro. Invoca Gilgamesh, Rei dos Heróis (Modo Difícil)."
         }
     },
     "SailorMoonIntro": {

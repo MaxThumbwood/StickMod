@@ -4,6 +4,7 @@ import { MonkeyCloneSystem } from './../Content/MonkeyKing/MonkeyClones.js';
 import { MonkeyKingDisguiseSystem } from './../Content/NPCs/Bosses/MonkeyKingDisguise.js';
 import { FnfRhythmSystem } from './../Content/FNF/FnfRhythmUI.js';
 import { ReimuDanmakuSystem } from './../Content/Reimu/ReimuDanmaku.js';
+import { GilgameshSystem } from './../Content/Gilgamesh/GilgameshEngine.js';
 import { ModSystem } from './../TL/ModSystem.js';
 import { BossMusicSystem } from './../Content/Systems/BossMusic.js';
-export function RegisterSystems() { ModSystem.register(BossMusicSystem); ModSystem.register(MonkeyCloneSystem); ModSystem.register(MonkeyModeSystem); ModSystem.register(MonkeyElementSystem); ModSystem.register(MonkeyKingDisguiseSystem); ModSystem.register(FnfRhythmSystem); ModSystem.register(ReimuDanmakuSystem); }
+export function RegisterSystems() { ModSystem.register(BossMusicSystem); ModSystem.register(MonkeyCloneSystem); ModSystem.register(MonkeyModeSystem); ModSystem.register(MonkeyElementSystem); ModSystem.register(MonkeyKingDisguiseSystem); ModSystem.register(FnfRhythmSystem); ModSystem.register(ReimuDanmakuSystem); ModSystem.register(GilgameshSystem); }
