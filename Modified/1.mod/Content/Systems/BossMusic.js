@@ -7,6 +7,7 @@ import { dumbledoreFightReady } from './../NPCs/Bosses/DumbledoreBoss.js';
 import { namiFightReady } from './../NPCs/Bosses/NamiBoss.js';
 import { monkeyFightReady } from './../NPCs/Bosses/MonkeyKingBoss.js';
 import { reimuFightReady } from './../NPCs/Bosses/ReimuBoss.js';
+import { gilgameshFightReady } from './../NPCs/Bosses/GilgameshBoss.js';
 import { isFnfDuelActive } from './../FNF/FnfRhythmUI.js';
 const { Main } = Terraria;
 const entries = [
@@ -15,7 +16,8 @@ const entries = [
  { name:'DumbledoreBoss', path:'Audio/Bosses/Dumbledore.mp3', ready:dumbledoreFightReady, fallback:'OtherworldBoss2' },
  { name:'NamiBoss', path:'Audio/Bosses/Nami.mp3', ready:namiFightReady, fallback:'DukeFishron' },
  { name:'MonkeyKingBoss', path:'Audio/Bosses/MonkeyKing.mp3', ready:monkeyFightReady, fallback:'Boss2' },
- { name:'ReimuBoss', path:'Audio/Bosses/Reimu.mp3', ready:reimuFightReady, fallback:'EmpressOfLight' }
+ { name:'ReimuBoss', path:'Audio/Bosses/Reimu.mp3', ready:reimuFightReady, fallback:'EmpressOfLight' },
+ { name:'GilgameshBoss', path:'Audio/Bosses/Gilgamesh.mp3', ready:gilgameshFightReady, fallback:'EmpressOfLight' }
 ];
 let current=null, installed=false, warned=false, muteHookInstalled=false;
 const failed = new Set();

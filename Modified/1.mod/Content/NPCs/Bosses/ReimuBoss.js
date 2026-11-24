@@ -554,8 +554,8 @@ export class ReimuBoss extends ModNPC {
         }
     }
 
-    AI() {
-        const npc = this.NPC;
+    AI(npc) {
+        if (!npc) return;
         const m = memory(npc);
         m.age++;
         m.clock++;

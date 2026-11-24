@@ -4,6 +4,8 @@ import { InitMonkeyKingDisguise } from './Content/NPCs/Bosses/MonkeyKingDisguise
 import { InitFnfRhythmUI } from './Content/FNF/FnfRhythmUI.js';
 import { InitReimuDanmaku } from './Content/Reimu/ReimuDanmaku.js';
 import { InitReimuDanmakuUI } from './Content/Reimu/ReimuDanmakuUI.js';
+import { InitGilgameshEngine } from './Content/Gilgamesh/GilgameshEngine.js';
+import { InitGilgameshHUD } from './Content/Gilgamesh/GilgameshHUD.js';
 import { InitBossMusic } from './Content/Systems/BossMusic.js';
 import { RegisterAll } from './Register/RegisterAll.js';
 import { SystemLoader } from './TL/Loaders/SystemLoader.js';
@@ -30,3 +32,5 @@ InitMonkeyKingDisguise();
 InitFnfRhythmUI();
 InitReimuDanmaku();
 InitReimuDanmakuUI();
+InitGilgameshEngine();
+InitGilgameshHUD();

@@ -98,6 +98,7 @@ export const CODEX_CATEGORIES = [
         ["MonkeyKingStaff", "Guaranteed drop from the Monkey King. After defeating any mechanical boss, vanilla critters have a 1 in 200 chance to be the Monkey King in disguise (look for a golden tail, golden crown, or golden eyes) - strike or try to catch it to begin the fight."],
         ["BoyfriendMicStick", "Guaranteed drop from Boyfriend (FNF). Craft a Funkin' Boombox at an Anvil and clear Blammed (Hard) with ZERO misses (any miss ends the challenge)."],
         ["HakureiGohei", "Guaranteed drop from Reimu Hakurei. Craft a Hakurei Offering at a Mythril / Orichalcum Anvil in Hardmode and defeat her Spell Card Danmaku battle."],
+        ["EaSwordStick", "Guaranteed drop from Gilgamesh, King of Heroes. Craft the Key of the King's Law (Bab-ilu) at a Mythril / Orichalcum Anvil in Hardmode and endure his 30% HP Enuma Elish climax."],
     ] },
     { key: 'BossSummons', title: 'Boss summons', stage: 'boss', kind: 'summon', items: [
         ["MoonBroochSummon", "Craft at an Iron / Lead Anvil from 3 Fallen Stars and 2 Moonglow. Summons Sailor Moon (Pre-Hardmode)."],
@@ -106,6 +107,7 @@ export const CODEX_CATEGORIES = [
         ["WeatherChart", "Craft at a Mythril / Orichalcum Anvil from 10 Rain Clouds and 5 Souls of Flight. Summons Nami (Hardmode)."],
         ["FourStarSummon", "Craft at a Mythril / Orichalcum Anvil from 3 Fallen Stars, 5 Souls of Light, and 5 Souls of Night. Summons Kid Goku (Hardmode)."],
         ["HakureiOffering", "Craft at a Mythril / Orichalcum Anvil from 5 Souls of Light, 5 Silk, and 1 Gold Coin. Summons Reimu Hakurei for a Touhou Spell Card Danmaku boss battle (Hardmode)."],
+        ["KeyOfBabiluSummon", "Craft at a Mythril / Orichalcum Anvil from 5 Souls of Light, 5 Souls of Night, 3 Rubies, and 5 Gold Coins. Summons Gilgamesh, King of Heroes (Hardmode)."],
     ] },
     { key: 'Gear', title: 'Stick gear', stage: 'gear', kind: 'gear', items: [
         ["SapGrip", "Sold by the Stickwright from the start."],

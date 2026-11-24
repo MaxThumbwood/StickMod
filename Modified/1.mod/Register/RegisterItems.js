@@ -1,3 +1,5 @@
+import { EaSwordStick } from './../Content/Items/Weapons/Stick/EaSwordStick.js';
+import { KeyOfBabiluSummon } from './../Content/Items/Consumables/KeyOfBabiluSummon.js';
 import { HakureiGohei } from './../Content/Items/Weapons/Stick/HakureiGohei.js';
 import { HakureiOffering } from './../Content/Items/Consumables/HakureiOffering.js';
 import { BoyfriendMicStick } from './../Content/Items/Weapons/Stick/BoyfriendMicStick.js';
@@ -156,4 +158,6 @@ export function RegisterItems() {
     ModItem.register(HakureiOffering);
     ModItem.register(HakureiGohei);
     ModItem.register(BoyfriendMicStick);
+    ModItem.register(KeyOfBabiluSummon);
+    ModItem.register(EaSwordStick);
 }
