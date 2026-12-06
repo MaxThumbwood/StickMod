@@ -221,87 +221,189 @@ export class TerrarianYoyo extends KitProj {
     }
 }
 
-// ===================== Zenith phantoms =====================
-// The sticks the Zenith Stick is forged from: [item name, trail colour, on-hit debuff or null]
+// ===================== Pinnacle Stick — Sovereign Continuum Relics =====================
+// Every one of the 10 forged sticks carries a real elemental / debuff / projectile power!
+// [item name, trail rgb, on-hit debuff or null, proc tag]
 export const ZENITH_PARTS = [
-    ['WoodenStick', [200, 150, 90], null],
-    ['EnchantedStick', [110, 170, 255], null],
-    ['StarryStick', [255, 220, 90], null],
-    ['BeeStick', [255, 190, 40], [BuffID.Poisoned, 240]],
-    ['PlanteraStick', [240, 90, 170], [BuffID.Poisoned, 300]],
-    ['PumpkinStick', [255, 140, 30], [BuffID.OnFire3, 240]],
-    ['MartianStick', [90, 220, 255], [BuffID.Electrified, 180]],
-    ['TerraStick', [90, 255, 120], null],
-    ['MeowmereStick', [255, 150, 230], null],
-    ['StarWrathStick', [255, 80, 170], null],
+    ['WoodenStick',    [215, 160, 96],  null,                        'impact'],
+    ['EnchantedStick', [110, 185, 255], null,                        'beam'],
+    ['StarryStick',    [255, 225, 95],  null,                        'star'],
+    ['BeeStick',       [255, 198, 45],  [BuffID.Venom, 240],         'venom'],
+    ['PlanteraStick',  [245, 92, 178],  [BuffID.Ichor, 240],         'ichor'],
+    ['PumpkinStick',   [255, 145, 36],  [BuffID.OnFire3, 240],       'blaze'],
+    ['MartianStick',   [90, 232, 255],  [BuffID.Electrified, 240],   'tesla'],
+    ['TerraStick',     [90, 255, 130],  null,                        'terra'],
+    ['MeowmereStick',  [255, 150, 235], null,                        'prism'],
+    ['StarWrathStick', [255, 86, 175],  [BuffID.Daybreak, 240],      'cosmos'],
 ];
 const itemTex = {};
-function partTexture(name) {
+export function partTexture(name) {
     if (!(name in itemTex)) {
         try { const t = new ModTexture('Textures/Items/Weapons/Stick/' + name); itemTex[name] = t.exists ? t.texture : null; }
-        catch (e) { itemTex[name] = null; }
+        catch (_) { itemTex[name] = null; }
     }
     return itemTex[name];
 }
-const phantoms = new Map();   // whoAmI -> { dx, dy, side, wide, dur, hist: [] }
+const phantoms = new Map();
 const phantomHits = new Map();
-export const PHANTOM_SCALE = 1.3;
-// velocity = (cursor - player) / 60, ai0 = part index, ai1 = side (0 / 1), ai2 = loop width (0..1 x distance)
+export const PHANTOM_SCALE = 1.42;
+
+function triggerPartProc(proj, part, npc) {
+    if (part[2]) buff(npc, part[2][0], part[2][1]);
+    if (proj.owner !== Main.myPlayer) return;
+    const tag = part[3], cx = npc.Center.X, cy = npc.Center.Y;
+    if (tag === 'impact') {
+        strikeCircle(proj, cx, cy, 88, Math.round(proj.damage * 0.45), 6, new Set([npc.whoAmI]), null, 0, true);
+    } else if (tag === 'tesla') {
+        const next = nearestTo(cx, cy, 320, new Set([npc.whoAmI]));
+        if (next) strikeLine(proj, [{ X: cx, Y: cy }, { X: next.Center.X, Y: next.Center.Y }], 18, Math.round(proj.damage * 0.55), 3, new Set(), null, 0, true);
+    } else if (tag === 'star' && Rand.Next(0, 2) === 0) {
+        spawnVanilla(proj, ProjectileID.StarWrath, cx + Rand.NextFloat(-120, 120), cy - 420, Rand.NextFloat(-2, 2), 20, Math.round(proj.damage * 0.48), 3, 0, cy);
+    }
+}
+
+// Original Continuum Manifestations (NOT vanilla Zenith boomerang loops!):
+//  ai1 = 0 -> Dimensional Cross-Cut Rift Slash: materializes at target (tx, ty) and slices cleanly along angle ai2!
+//  ai1 = 1 -> Sovereign Inward Impale Spear: materializes on a ring (radius 185px) around (tx, ty) at angle ai2, pauses with glint, then IMPALES inward through center!
+//  ai1 = 2 -> Hovering Astral Gateway Totem: floats at (tx, ty) for 130 ticks, locking onto foes within 760px & firing prismatic Continuum Rail-Beams through walls!
 export class ZenithPhantom extends KitProj {
-    Size = 20; Life = 90; Friendly = false;
+    Size = 24; Life = 140; Friendly = false;
     Init(proj) {
-        const v = proj.velocity, dx = v.X * 60, dy = v.Y * 60, D = Math.hypot(dx, dy) || 1;
-        const dur = Math.round(Math.max(26, Math.min(52, 22 + D / 26)));
-        phantoms.set(proj.whoAmI, { dx, dy, D, side: this.mode(proj) ? -1 : 1, wide: proj.ai.get_Item(2) || 0.3, dur, hist: [] });
+        const mode = Math.round(proj.ai.get_Item(1));
+        const ang = Number(proj.ai.get_Item(2)) || 0;
+        const tx = proj.Center.X, ty = proj.Center.Y;
+        const dur = mode === 2 ? 130 : (mode === 1 ? 30 : 20);
+        phantoms.set(proj.whoAmI, {
+            mode, ang, tx, ty, dur,
+            hist: [],
+            beamEnd: null,
+            beamTicks: 0,
+        });
         phantomHits.set(proj.whoAmI, new Map());
         proj.timeLeft = dur + 2;
+        this.setVel(proj, 0, 0);
     }
     part(proj) { return ZENITH_PARTS[Math.max(0, Math.min(ZENITH_PARTS.length - 1, Math.round(proj.ai.get_Item(0))))]; }
-    pathAt(ph, c, s) {
-        const th = s * TAU, ux = ph.dx / ph.D, uy = ph.dy / ph.D;
-        const f = ph.D * (1 - Math.cos(th)) / 2, w = ph.D * ph.wide * Math.sin(th) * ph.side;
-        return { X: c.X + ux * f - uy * w, Y: c.Y + uy * f + ux * w };
-    }
     Tick(proj, age) {
         const ph = phantoms.get(proj.whoAmI), player = this.owner(proj);
         if (!ph || !player || !player.active || player.dead) { proj.Kill(); return; }
-        const c = player.MountedCenter, s = Math.min(1, age / ph.dur);
-        const p = this.pathAt(ph, c, s), q = this.pathAt(ph, c, Math.min(1, s + 0.02));
-        const a = Math.atan2(q.Y - p.Y, q.X - p.X);
-        this.moveTo(proj, p.X, p.Y);
-        this.setVel(proj, 0, 0);   // placed on its loop every tick
-        proj.rotation = a;
-        ph.hist.unshift({ x: p.X, y: p.Y, a });
-        if (ph.hist.length > 7) ph.hist.length = 7;
         const part = this.part(proj), col = part[1];
-        light(p.X, p.Y, col[0] / 400, col[1] / 400, col[2] / 400);
-        if (Rand.Next(0, 3) === 0) tintDust(p.X, p.Y, 267, 0, 0, col, 0.9);
-        const L = 64 * PHANTOM_SCALE / 2, ca = Math.cos(a), sa = Math.sin(a);
         const set = phantomHits.get(proj.whoAmI) ?? new Map();
         phantomHits.set(proj.whoAmI, set);
-        strikeLine(proj, [{ X: p.X - ca * L, Y: p.Y - sa * L }, { X: p.X + ca * L, Y: p.Y + sa * L }], 13, proj.damage, 4, set, (npc) => {
-            if (part[2]) buff(npc, part[2][0], part[2][1]);
-            for (let i = 0; i < 5; i++) tintDust(npc.Center.X, npc.Center.Y, 267, Rand.NextFloat(-4, 4), Rand.NextFloat(-4, 4), col, 1.3);
-        }, Math.max(8, Math.round(ph.dur * 0.4)));
+
+        if (ph.mode === 0) {
+            // Mode 0: Dimensional Cross-Cut Rift Slash straight across (tx, ty)!
+            const s = Math.min(1, age / ph.dur);
+            const ease = 1 - Math.pow(1 - s, 3);
+            const sweep = -125 + ease * 250;
+            const px = ph.tx + Math.cos(ph.ang) * sweep;
+            const py = ph.ty + Math.sin(ph.ang) * sweep;
+            this.moveTo(proj, px, py);
+            proj.rotation = ph.ang;
+            ph.hist.unshift({ x: px, y: py, a: ph.ang });
+            if (ph.hist.length > 8) ph.hist.length = 8;
+            light(px, py, col[0] / 320, col[1] / 320, col[2] / 320);
+            if (age % 2 === 0) tintDust(px, py, 267, 0, 0, col, 1.15);
+            const L = 74 * PHANTOM_SCALE * 0.5, ca = Math.cos(ph.ang), sa = Math.sin(ph.ang);
+            strikeLine(proj, [{ X: px - ca * L, Y: py - sa * L }, { X: px + ca * L, Y: py + sa * L }], 22, proj.damage, 5, set, (npc) => {
+                triggerPartProc(proj, part, npc);
+                for (let i = 0; i < 6; i++) tintDust(npc.Center.X, npc.Center.Y, 267, Rand.NextFloat(-5, 5), Rand.NextFloat(-5, 5), col, 1.35);
+            }, 10, true);
+        } else if (ph.mode === 1) {
+            // Mode 1: Sovereign Inward Impale Spear — hovers on radial ring (0..10t), then rockets INWARD through (tx, ty) (10..30t)!
+            const dirIn = ph.ang + Math.PI;
+            let dist;
+            if (age <= 10) {
+                const w = age / 10;
+                dist = 180 + w * 26; // dramatic pull-back glint before impale!
+            } else {
+                const u = Math.min(1, (age - 10) / 14);
+                const ease = u * u * (3 - 2 * u);
+                dist = 206 - ease * 310; // pierces completely through center to -104px!
+            }
+            const px = ph.tx + Math.cos(ph.ang) * dist;
+            const py = ph.ty + Math.sin(ph.ang) * dist;
+            this.moveTo(proj, px, py);
+            proj.rotation = dirIn;
+            ph.hist.unshift({ x: px, y: py, a: dirIn });
+            if (ph.hist.length > 8) ph.hist.length = 8;
+            light(px, py, col[0] / 300, col[1] / 300, col[2] / 300);
+            if (age > 10) {
+                const L = 72 * PHANTOM_SCALE * 0.5, ca = Math.cos(dirIn), sa = Math.sin(dirIn);
+                strikeLine(proj, [{ X: px - ca * L, Y: py - sa * L }, { X: px + ca * L, Y: py + sa * L }], 24, proj.damage, 6, set, (npc) => {
+                    triggerPartProc(proj, part, npc);
+                    for (let i = 0; i < 6; i++) tintDust(npc.Center.X, npc.Center.Y, 267, Rand.NextFloat(-5, 5), Rand.NextFloat(-5, 5), col, 1.35);
+                }, 12, true);
+            }
+        } else if (ph.mode === 2) {
+            // Mode 2: Hovering Astral Gateway Totem — orbits slightly & fires piercing Continuum Rail-Beams at foes every 18 ticks!
+            const bobY = Math.sin(age * 0.14 + ph.ang) * 8;
+            const px = ph.tx, py = ph.ty + bobY;
+            this.moveTo(proj, px, py);
+            const target = nearestTo(px, py, 760);
+            const aim = target ? Math.atan2(target.Center.Y - py, target.Center.X - px) : (ph.ang + age * 0.08);
+            proj.rotation = aim;
+            ph.hist = [{ x: px, y: py, a: aim }];
+            if (ph.beamTicks > 0) ph.beamTicks--;
+            light(px, py, col[0] / 280, col[1] / 280, col[2] / 280);
+            if (age % 4 === 0) tintDust(px + Rand.NextFloat(-16, 16), py + Rand.NextFloat(-16, 16), 267, 0, -1, col, 1.0);
+            if (target && age > 8 && age % 18 === 0 && proj.owner === Main.myPlayer) {
+                const ex = target.Center.X + Math.cos(aim) * 140;
+                const ey = target.Center.Y + Math.sin(aim) * 140;
+                ph.beamEnd = { x: ex, y: ey };
+                ph.beamTicks = 10;
+                strikeLine(proj, [{ X: px, Y: py }, { X: ex, Y: ey }], 22, proj.damage, 3, new Set(), (npc) => {
+                    triggerPartProc(proj, part, npc);
+                }, 0, true);
+                sound(SoundID.Item122, px, py, 0.42, 0.45, 0.15);
+            }
+        }
         if (age >= ph.dur) proj.Kill();
     }
     OnKill(proj) { phantoms.delete(proj.whoAmI); phantomHits.delete(proj.whoAmI); }
-    PreDraw(proj, lightColor) {
+    PreDraw(proj) {
         try {
             const ph = phantoms.get(proj.whoAmI);
             if (!ph || !ph.hist.length) return false;
             const part = this.part(proj), col = part[1], t = partTexture(part[0]);
             if (!t) return false;
             const o = Vector2.new(t.Width / 2, t.Height / 2), sx = Main.screenPosition.X, sy = Main.screenPosition.Y;
+            const ring = fxTexture('Ring'), body = fxTexture('BeamBody');
+
+            // Gateway Rail-Beam & Halo for Mode 2
+            if (ph.mode === 2) {
+                const h = ph.hist[0];
+                const f = Math.min(1, Number(proj.timeLeft) / 16);
+                if (ring) drawFX(ring, h.x, h.y, glow(col[0], col[1], col[2], 0.72 * f), now() * 0.08, ring.Width / 2, ring.Height / 2, 0.42, 0.42);
+                if (ph.beamTicks > 0 && ph.beamEnd && body) {
+                    const bk = ph.beamTicks / 10;
+                    const len = Math.hypot(ph.beamEnd.x - h.x, ph.beamEnd.y - h.y);
+                    const ba = Math.atan2(ph.beamEnd.y - h.y, ph.beamEnd.x - h.x);
+                    drawFX(body, h.x, h.y, glow(col[0], col[1], col[2], 0.85 * bk), ba, 0, body.Height / 2, len / body.Width, 1.15 * bk);
+                    drawFX(body, h.x, h.y, glow(255, 255, 255, 0.95 * bk), ba, 0, body.Height / 2, len / body.Width, 0.36 * bk);
+                }
+            }
+
+            // Dimensional Slash Rift Glow for Mode 0 / Mode 1
+            if ((ph.mode === 0 || ph.mode === 1) && body && ph.hist.length >= 2) {
+                const a = ph.hist[ph.hist.length - 1], b = ph.hist[0];
+                const len = Math.hypot(b.x - a.x, b.y - a.y);
+                if (len > 4) {
+                    const ra = Math.atan2(b.y - a.y, b.x - a.x);
+                    drawFX(body, a.x, a.y, glow(col[0], col[1], col[2], 0.65), ra, 0, body.Height / 2, len / body.Width, 0.9);
+                    drawFX(body, a.x, a.y, glow(255, 255, 255, 0.75), ra, 0, body.Height / 2, len / body.Width, 0.28);
+                }
+            }
+
             for (let i = ph.hist.length - 1; i >= 1; i--) {
-                const h = ph.hist[i], k = (1 - i / ph.hist.length) * 0.55;
+                const h = ph.hist[i], k = (1 - i / ph.hist.length) * 0.58;
                 EntitySpriteDraw(t, Vector2.new(h.x - sx, h.y - sy), Rectangle.new(0, 0, t.Width, t.Height), glow(col[0], col[1], col[2], k), h.a + Math.PI / 4, o, PHANTOM_SCALE, Effects.SpriteEffects.None, 0);
             }
             const h = ph.hist[0];
-            drawGlow(h.x, h.y, 34, glow(col[0], col[1], col[2], 0.3));
-            EntitySpriteDraw(t, Vector2.new(h.x - sx, h.y - sy), Rectangle.new(0, 0, t.Width, t.Height), Color.new(225, 225, 225, 200), h.a + Math.PI / 4, o, PHANTOM_SCALE, Effects.SpriteEffects.None, 0);
-            EntitySpriteDraw(t, Vector2.new(h.x - sx, h.y - sy), Rectangle.new(0, 0, t.Width, t.Height), glow(col[0], col[1], col[2], 0.35), h.a + Math.PI / 4, o, PHANTOM_SCALE * 1.06, Effects.SpriteEffects.None, 0);
-        } catch (e) { }
+            drawGlow(h.x, h.y, 38, glow(col[0], col[1], col[2], 0.42));
+            EntitySpriteDraw(t, Vector2.new(h.x - sx, h.y - sy), Rectangle.new(0, 0, t.Width, t.Height), Color.new(240, 240, 245, 230), h.a + Math.PI / 4, o, PHANTOM_SCALE, Effects.SpriteEffects.None, 0);
+            EntitySpriteDraw(t, Vector2.new(h.x - sx, h.y - sy), Rectangle.new(0, 0, t.Width, t.Height), glow(col[0], col[1], col[2], 0.42), h.a + Math.PI / 4, o, PHANTOM_SCALE * 1.08, Effects.SpriteEffects.None, 0);
+        } catch (_) { }
         return false;
     }
 }

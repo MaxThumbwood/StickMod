@@ -32,10 +32,10 @@ export class SiroccoStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 115;
+    TapDPS = 136;
     WideDPSMult = 1.1;       // + sandblast
-    HeavyDPSMult = 1.2;      // + quicksand
-    SpinDPSMult = 0.9;       // + dust devil
+    HeavyDPSMult = 1.65;      // + quicksand
+    SpinDPSMult = 1.1;       // + dust devil
     BaseKnockback = 4;
     SizeScale = 1.1;
     Bend = 0.55;
@@ -58,9 +58,9 @@ export class SiroccoStickProjectile extends ComboStickProjectile {
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 0;
     HeavyHitFrom = 0.3;
 
-    BlastShare = 0.11;       // sandblast: every 6 ticks for 30 ticks (x wide hit)
+    BlastShare = 0.22;       // sandblast: every 6 ticks for 30 ticks (x wide hit)
     DevilShare = 0.55;       // dust devil: every 12 ticks for 4s (x twirl hit)
-    PitShare = 0.18;         // quicksand grind, on opening then every 15 ticks for 2.5s (x heavy hit)
+    PitShare = 0.30;         // quicksand grind, on opening then every 15 ticks for 2.5s (x heavy hit)
     SwallowShare = 0.8;      // + 18% per abrasion stack scoured
     Colors = [[150, 100, 40], [230, 190, 110], [255, 240, 200]];
 

@@ -188,12 +188,12 @@ export class NPCHooks {
                     original(self);
                     return;
                 }
+                if (!self.active || (self.realLife >= 0 && self.realLife !== self.whoAmI) || self.life > 0) {
+                    original(self);
+                    return;
+                }
 
                 if (NPCLoader.CheckDead(self)) {
-                    if (!self.active || (self.realLife >= 0 && self.realLife !== self.whoAmI) || self.life > 0) {
-                        original(self);
-                        return;
-                    }
                     if (NPCLoader.PreKill(self)) {
                         original(self);
                     } else {

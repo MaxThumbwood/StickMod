@@ -3,6 +3,7 @@ import { ModProjectile } from './../../TL/ModProjectile.js';
 import { ProjAI } from './../../TL/ProjAI.js';
 import { stickStats, applyHitStats } from './StickStats.js';
 import { ModTexture } from './../../TL/ModTexture.js';
+import { emitStickEnemyHitFX, emitStickGroundHitFX, getStickChargeDust } from './StickHitProfiles.js';
 
 const { Color, Effects, Rand, Rectangle, Vector2 } = Modules;
 const { Main } = Terraria;
@@ -568,6 +569,7 @@ export class StickProjectile extends ModProjectile {
                 return;
             }
             proj.damage = dmg;
+            try { emitStickEnemyHitFX(this, proj, player, state, npc, contact); } catch (e) { }
             try { this.impactFX(proj, player, state, npc, contact); } catch (e) { }
             this.OnStickHit(proj, npc, contact);
         }
@@ -582,6 +584,7 @@ export class StickProjectile extends ModProjectile {
             try { solid = SolidCollision(Vector2.new(p.X - 3, p.Y - 3), 6, 6); } catch (e) { return; }
             if (solid) {
                 groundHit.set(proj.whoAmI, true);
+                try { emitStickGroundHitFX(this, proj, player, state, p); } catch (e) { }
                 try { this.groundFX(proj, player, state, p); } catch (e) { }
                 this.OnGroundHit(proj, player, state, p);
                 return;
@@ -612,8 +615,12 @@ export class StickProjectile extends ModProjectile {
 
     OnHitNPC(proj, npc) {
         // only used by the vanilla fallback
-        this.OnStickHit(proj, npc, { X: npc.Center.X, Y: npc.Center.Y });
+        const contact = { X: npc.Center.X, Y: npc.Center.Y };
         const state = new ProjAI(proj)[0];
+        const player = Main.player[proj.owner];
+        try { emitStickEnemyHitFX(this, proj, player, state, npc, contact); } catch (e) { }
+        try { this.impactFX(proj, player, state, npc, contact); } catch (e) { }
+        this.OnStickHit(proj, npc, contact);
         const mult = new ProjAI(proj, true)[1] || 1;
         const dmg = this.rollDamageValue(this.damageRangeFor(state), mult);
         attackDamage.set(proj.whoAmI, dmg);
@@ -622,7 +629,8 @@ export class StickProjectile extends ModProjectile {
 
     spawnDust(proj, count) {
         const mid = this.tipPos(proj, 0);
-        for (let i = 0; i < count; i++) this.dustAt(mid.X, mid.Y, 7, Rand.NextFloat(-2, 2), Rand.NextFloat(-2, 2), 1);
+        const did = getStickChargeDust(this);
+        for (let i = 0; i < count; i++) this.dustAt(mid.X, mid.Y, did, Rand.NextFloat(-2, 2), Rand.NextFloat(-2, 2), 1);
     }
 
     // Cuts "cuttable" tiles (Main.tileCut: grass plants, flowers, vines, mushrooms, pots, cobwebs...) along the staff.

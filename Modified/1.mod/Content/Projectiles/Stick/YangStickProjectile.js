@@ -22,8 +22,8 @@ export class YangStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 94;
-    HeavyDPSMult = 1.55;     // + pillar (+ taijitu)
+    TapDPS = 118;
+    HeavyDPSMult = 1.8;     // + pillar (+ taijitu)
     BaseKnockback = 7;
     SizeScale = 1.2;
     Bend = 0.6;
@@ -38,10 +38,10 @@ export class YangStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 11; HeavyRecovery = 15;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 3;
 
-    DiscShare = 0.3;         // each disc hit
+    DiscShare = 0.42;         // each disc hit
     DiscRelease = 0.45;
-    PillarShare = 0.6;
-    HarmonyShare = 0.13;
+    PillarShare = 0.85;
+    HarmonyShare = 0.26;
     Colors = [[230, 170, 40], [255, 230, 140], [255, 255, 250]];
 
     chargePose(proj, player, aim, pull) {

@@ -1107,8 +1107,8 @@ function drawFnfScreen() {
 
         const title = win ? 'FULL COMBO - VICTORY!' : 'MISS! CHALLENGE FAILED';
         const sub = win
-            ? 'You beat Blammed (Hard) with 0 misses! Boyfriend dropped his Mic Stick!'
-            : 'You missed a note - Boyfriend vanished from the world!';
+            ? 'You cleared Overdrive Beat (Hard) with 0 misses! Beatbox Rival dropped his Pulse Mic Stick!'
+            : 'You missed a note - Beatbox Rival vanished from the world!';
         queueText(title, sw * 0.5, my + 34, border, 1.15, true);
         queueText(sub, sw * 0.5, my + 68, Color.new(235, 242, 250, 255), 0.62, true);
 
@@ -1216,7 +1216,7 @@ function handleFnfChat(player, rawText) {
     }
 
     if (sub === 'help') {
-        chatMsg('[FNF] Commands: /fnf (spawn Boyfriend & start Blammed Hard) | /fnf speed <1.2..5.0> | /fnf stop', 110, 235, 255);
+        chatMsg('[Rhythm] Commands: /fnf (spawn Beatbox Rival & start Overdrive Beat Hard) | /fnf speed <1.2..5.0> | /fnf stop', 110, 235, 255);
         return true;
     }
 
@@ -1231,7 +1231,7 @@ function handleFnfChat(player, rawText) {
                 Math.round(p.position.Y + p.height),
                 bfType, 0, 0, 0, 0, 0, p.whoAmI
             );
-            chatMsg('[FNF] Boyfriend challenges you to Blammed (Hard) - 0 misses to win!', 95, 245, 255);
+            chatMsg('[Rhythm] Beatbox Rival challenges you to Overdrive Beat (Hard) - 0 misses to win!', 95, 245, 255);
             return true;
         } catch (e) {
             tl.log('[FNF] /fnf spawn failed: ' + e);

@@ -154,14 +154,17 @@ export function drawSmear(cx, cy, hist, layers, step = 0.07, maxStamps = 45) {
 
 export const Palette = { Night: 0, Blood: 1, Ghost: 2, Honey: 3, Mech: 4 };
 
-// Spawns a StickFlash visual (owner only). mode: 0 flash, 1 ring, 2 flash + flare.
-export function spawnFlash(proj, x, y, size, mode, palette) {
+// Spawns a StickFlash visual (owner only). mode: 0 glow, 1 ring, 2 flash+flare, 3..16 bespoke geometric hit styles.
+export function spawnFlash(proj, x, y, size, mode, palette, rot = 0) {
     if (proj.owner !== Main.myPlayer) return;
     if (!stickFlashType) stickFlashType = ModProjectile.getTypeByName('StickFlash') || 0;
     if (!stickFlashType) return;
     try {
-        Terraria.Projectile[NEW_PROJ](proj.GetProjectileSource_FromThis(), Vector2.new(x, y), Vector2.Zero,
+        const idx = Terraria.Projectile[NEW_PROJ](proj.GetProjectileSource_FromThis(), Vector2.new(x, y), Vector2.Zero,
             stickFlashType, 0, 0, proj.owner, size, mode, palette, null);
+        if (rot && idx >= 0 && idx < Main.maxProjectiles && Main.projectile[idx]) {
+            Main.projectile[idx].rotation = rot;
+        }
     } catch (e) { }
 }
 

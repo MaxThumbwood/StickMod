@@ -143,7 +143,7 @@ export function tickMonkeyElementSpin(stick, proj, p, ticks) {
         } else if (prev < MAX_WIND_CHARGE && cur >= MAX_WIND_CHARGE) {
             monkeySay(p, 'Tempest Cyclone MAX!');
             sound(SoundID.Item82, c.X, c.Y, 0.9, 0.4, 0);
-            spawnFlash(proj, c.X, c.Y, 1.2, 1, 2);
+            spawnFlash(proj, c.X, c.Y, 56, 12, 24);
         }
     } else if (el === 2) {
         // Ice Twirl: chilling blizzard aura around the player that frostburns & slows nearby foes
@@ -766,7 +766,7 @@ export class MonkeyElementBolt extends ModProjectile {
                 if (!m.hits) m.hits = new Set();
                 strikeLine(p, pts, 26, p.damage, 6.5, m.hits);
                 strikeCircle(p, endPt.X, endPt.Y, 54, p.damage, 6.5, m.hits);
-                spawnFlash(p, endPt.X, endPt.Y, 1.35, 2, 3);
+                spawnFlash(p, endPt.X, endPt.Y, 68, 12, 3, Math.PI * 0.5);
                 for (let i = 0; i < 16; i++) {
                     const a = (Math.PI * 2 * i) / 16;
                     dust(endPt.X, endPt.Y, 159, Math.cos(a) * 4.5, Math.sin(a) * 4.5, 1.3, true);
@@ -845,15 +845,21 @@ export class MonkeyElementBolt extends ModProjectile {
 
             // ---------------- 1: WIND GALE SLASH ----------------
             if (kind === KIND_WIND_SLASH) {
-                const cresc = fxTexture('Crescent'), edge = fxTexture('TerraEdge');
+                const slash = fxTexture('VfxSlash'), cresc = fxTexture('Crescent'), edge = fxTexture('TerraEdge');
                 const rot = p.rotation;
                 drawGlow(cx, cy, 26, glow(135, 255, 200, 0.45));
-                if (cresc) {
-                    drawFX(cresc, cx, cy, glow(140, 255, 205, 0.85), rot + Math.PI / 4, cresc.Width / 2, cresc.Height / 2, 1.05, 1.25);
-                    drawFX(cresc, cx - Math.cos(rot) * 8, cy - Math.sin(rot) * 8, glow(220, 255, 240, 0.65), rot + Math.PI / 4, cresc.Width / 2, cresc.Height / 2, 0.85, 1.0);
+                // VfxSlash convex arc faces UP (-PI/2) -> +PI/2 aligns convex cutting edge forward along rot
+                if (slash) {
+                    drawFX(slash, cx, cy, glow(110, 255, 195, 0.9), rot + Math.PI * 0.5, slash.Width / 2, slash.Height / 2, 0.48, 0.54);
+                    drawFX(slash, cx - Math.cos(rot) * 6, cy - Math.sin(rot) * 6, glow(215, 255, 238, 0.72), rot + Math.PI * 0.5, slash.Width / 2, slash.Height / 2, 0.36, 0.42);
+                } else if (cresc) {
+                    // Crescent.png convex belly faces +2.712 rad -> subtract 2.712 to point convex arc forward along rot
+                    drawFX(cresc, cx, cy, glow(140, 255, 205, 0.85), rot - 2.712, cresc.Width / 2, cresc.Height / 2, 1.05, 1.25);
+                    drawFX(cresc, cx - Math.cos(rot) * 8, cy - Math.sin(rot) * 8, glow(220, 255, 240, 0.65), rot - 2.712, cresc.Width / 2, cresc.Height / 2, 0.85, 1.0);
                 }
+                // TerraEdge tapers right (0 rad) -> align forward along rot, not sideways
                 if (edge) {
-                    drawFX(edge, cx, cy, glow(225, 255, 240, 0.9), rot + Math.PI / 2, edge.Width / 2, edge.Height / 2, 0.85, 0.55);
+                    drawFX(edge, cx + Math.cos(rot) * 6, cy + Math.sin(rot) * 6, glow(225, 255, 240, 0.85), rot, edge.Width / 2, edge.Height / 2, 0.72, 0.34);
                 }
                 return false;
             }

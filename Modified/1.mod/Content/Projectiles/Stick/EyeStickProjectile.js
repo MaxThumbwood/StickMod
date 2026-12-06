@@ -41,8 +41,8 @@ export class EyeStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 34;
-    HeavyDPSMult = 1.45;     // + the slam shockwave
+    TapDPS = 42;
+    HeavyDPSMult = 1.75;     // + the slam shockwave
     BaseKnockback = 5.5;
     SizeScale = 1.12;
     Bend = 0.5;
@@ -59,8 +59,8 @@ export class EyeStickProjectile extends StickProjectile {
 
     DashSpeed = 13;          // Shield of Cthulhu-like burst
     DashTicks = 11;
-    DashCooldown = 180;      // wide dash: 3 seconds
-    SlamShare = 0.65;        // slam shockwave = 65% of the heavy swing
+    DashCooldown = 95;      // wide dash: 3 seconds
+    SlamShare = 0.85;        // slam shockwave = 65% of the heavy swing
     SlamSize = 160;
 
     Colors = [[170, 15, 20], [255, 80, 60], [255, 225, 210]];

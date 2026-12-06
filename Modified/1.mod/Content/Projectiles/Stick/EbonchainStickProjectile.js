@@ -35,10 +35,10 @@ export class EbonchainStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 100;            // + the loose section (about +50% when it connects)
+    TapDPS = 132;            // + the loose section (about +50% when it connects)
     WideDPSMult = 1.6;
-    HeavyDPSMult = 1.6;      // + strangle slam
-    SpinDPSMult = 0.8;
+    HeavyDPSMult = 1.9;      // + strangle slam
+    SpinDPSMult = 1.05;
     BaseKnockback = 4;
     SizeScale = 1.05;
     Bend = 0;                // the held sections are rigid - only the chain bends
@@ -64,7 +64,7 @@ export class EbonchainStickProjectile extends ComboStickProjectile {
     Section = 24;            // loose section length
     ReapChain = 72;          // extra chain during the wide swing
     CrackSpeed = 14;         // px / tick
-    FlailShare = 0.55;
+    FlailShare = 0.72;
     CrackMult = 1.6;
     ThrowRange = 340;
     SlamShare = 2.1;

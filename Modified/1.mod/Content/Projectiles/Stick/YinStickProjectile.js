@@ -33,8 +33,8 @@ export class YinStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 94;
-    HeavyDPSMult = 1.55;     // + black hole (+ taijitu)
+    TapDPS = 118;
+    HeavyDPSMult = 1.8;     // + black hole (+ taijitu)
     BaseKnockback = 1;       // it pulls instead of pushing
     SizeScale = 1.2;
     Bend = 0.6;
@@ -51,8 +51,8 @@ export class YinStickProjectile extends StickProjectile {
 
     Pull = 4.5;
     SealShare = 0.5;         // implosion = 50% of the wide swing (to everything near it)
-    HoleShare = 0.13;        // black hole bite (every 15 ticks inside its core)
-    HarmonyShare = 0.13;     // taijitu bite (every 15 ticks)
+    HoleShare = 0.25;        // black hole bite (every 15 ticks inside its core)
+    HarmonyShare = 0.26;     // taijitu bite (every 15 ticks)
     Colors = [[60, 20, 110], [150, 80, 230], [235, 215, 255]];
 
     chargePose(proj, player, aim, pull) {

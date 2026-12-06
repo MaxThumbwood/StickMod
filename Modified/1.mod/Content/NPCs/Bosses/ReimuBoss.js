@@ -29,10 +29,10 @@ const DUST_ROSE = 242;
 
 const PHASES = [
     { key: 'nonspell1', minHpFrac: 0.82, spell: false, name: '', sub: '', timer: 32, cardsLeft: 3 },
-    { key: 'fantasySeal', minHpFrac: 0.58, spell: true, name: 'Spirit Sign "Fantasy Seal"', sub: 'Reifu - Musou Fuuin', timer: 45, cardsLeft: 3 },
+    { key: 'fantasySeal', minHpFrac: 0.58, spell: true, name: 'Spirit Seal "Crimson Bloom"', sub: 'Shrine Art - Vermilion Orbs', timer: 45, cardsLeft: 3 },
     { key: 'nonspell2', minHpFrac: 0.44, spell: false, name: '', sub: '', timer: 30, cardsLeft: 2 },
-    { key: 'evilSealing', minHpFrac: 0.22, spell: true, name: 'Dream Sign "Evil-Sealing Circle"', sub: 'Mufu - Fuumajin', timer: 48, cardsLeft: 2 },
-    { key: 'fantasyNature', minHpFrac: 0.00, spell: true, name: 'Divine Spirit "Fantasy Nature"', sub: 'Shinrei - Musou Tensei', timer: 55, cardsLeft: 1 },
+    { key: 'evilSealing', minHpFrac: 0.22, spell: true, name: 'Barrier Seal "Sanctuary Ring"', sub: 'Shrine Art - Binding Ward', timer: 48, cardsLeft: 2 },
+    { key: 'fantasyNature', minHpFrac: 0.00, spell: true, name: 'Divine Seal "Celestial Drift"', sub: 'Shrine Art - Seven Stars', timer: 55, cardsLeft: 1 },
 ];
 
 const memories = new Map();
@@ -483,7 +483,7 @@ export class ReimuBoss extends ModNPC {
                     Math.round(npc.position.X), Math.round(npc.position.Y), npc.width, npc.height,
                     Terraria.ID.ItemID.GoldCoin, coins, false, 0, null
                 );
-                chatMsg(`[Reimu] Spell Card Bonus! Captured ${captured}/3 Spell Cards (+${coins} Gold, ${s.grazeCount} Graze)!`, 255, 224, 108);
+                chatMsg(`[Crimson Shrine Maiden] Spell Card Bonus! Captured ${captured}/3 Spell Cards (+${coins} Gold, ${s.grazeCount} Graze)!`, 255, 224, 108);
             } catch (_) { }
         }
         endDanmakuSession(true);

@@ -129,33 +129,40 @@ export class SpectreEcho extends ModProjectile {
     }
 
     spiritAI(proj, age) {
-        if (age === 1) proj.timeLeft = SPIRIT_LIFE;
-        proj.friendly = true;
+        if (age === 1) { proj.timeLeft = SPIRIT_LIFE; hitMem.set(proj.whoAmI, new Map()); }
+        proj.friendly = false;
         let vx = proj.velocity.X, vy = proj.velocity.Y;
-        const t = nearestNPC(proj.Center.X, proj.Center.Y, 650);
-        if (t && age > 8) {
+        const t = nearestNPC(proj.Center.X, proj.Center.Y, 680);
+        if (t && age > 6) {
             const dx = t.Center.X - proj.Center.X, dy = t.Center.Y - proj.Center.Y, d = Math.hypot(dx, dy) || 1;
-            vx += (dx / d * 13 - vx) * 0.08; vy += (dy / d * 13 - vy) * 0.08;
+            vx += (dx / d * 14 - vx) * 0.10; vy += (dy / d * 14 - vy) * 0.10;
         } else { vx *= 0.97; vy *= 0.97; }
         proj.velocity = Vector2.new(vx, vy);
         proj.rotation += 0.42;
         if (proj.timeLeft < 20) proj.alpha = Math.min(255, proj.alpha + 13);
         AddLight(proj.Center, 0.2, 0.45, 0.9);
+        if (proj.owner === Main.myPlayer) {
+            const a = proj.rotation, L = 36, c = proj.Center, player = Main.player[proj.owner];
+            const pts = [{ X: c.X - Math.cos(a) * L, Y: c.Y - Math.sin(a) * L }, { X: c.X + Math.cos(a) * L, Y: c.Y + Math.sin(a) * L }];
+            let mem = hitMem.get(proj.whoAmI);
+            if (!mem) { mem = new Map(); hitMem.set(proj.whoAmI, mem); }
+            const now = Number(Main.GameUpdateCount);
+            for (const idx of hostileNPCs()) {
+                const npc = Main.npc[idx];
+                if (!npc || !npc.active || npc.dontTakeDamage || npc.life <= 0) continue;
+                const last = mem.get(idx);
+                if (last !== undefined && now - last < 16 && now >= last) continue;
+                if (!polylineHitsRect(pts, 12, npc.position.X, npc.position.Y, npc.width, npc.height)) continue;
+                mem.set(idx, now);
+                try { strikeNPC(player, npc, proj.damage, proj.knockBack, npc.Center.X >= c.X ? 1 : -1, true); } catch (_) { continue; }
+                this.onTwinHit(proj, npc);
+            }
+        }
         if (Main.netMode !== 2 && Rand.Next(0, 2) === 0) {
             const a = proj.rotation, r = Rand.NextFloat(-30, 30);
             const d = Terraria.Dust.NewDustPerfect(Vector2.new(proj.Center.X + Math.cos(a) * r, proj.Center.Y + Math.sin(a) * r), 180, Vector2.new(0, 0), 0, Color.White, 0.9);
             d.noGravity = true;
         }
-    }
-
-    OnHitNPC(proj, npc) { if (this.mode(proj) === 2 && proj.owner === Main.myPlayer) this.onTwinHit(proj, npc); }
-
-    // spirit hitbox: the spinning stick, not just the box
-    Colliding(proj, myRect, t) {
-        if (this.mode(proj) !== 2) return false;
-        const a = proj.rotation, L = 34, c = proj.Center;
-        const pts = [{ X: c.X - Math.cos(a) * L, Y: c.Y - Math.sin(a) * L }, { X: c.X + Math.cos(a) * L, Y: c.Y + Math.sin(a) * L }];
-        return polylineHitsRect(pts, 8, t.X, t.Y, t.Width, t.Height) !== null;
     }
 
     OnKill(proj) { hitMem.delete(proj.whoAmI); }

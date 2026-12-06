@@ -58,12 +58,11 @@ export class FunkinBoomboxSummon extends ModItem {
 
     AddRecipes() {
         this.CreateRecipe(1)
-            .AddRecipeGroup('Wood')
-            .AddIngredient(Terraria.ID.ItemID.Wood, 10)
-            .AddRecipeGroup('IronBar')
-            .AddIngredient(Terraria.ID.ItemID.IronBar, 5)
+            .AddRecipeGroup('IronBar', 6)
+            .AddIngredient(Terraria.ID.ItemID.SoulofLight, 5)
+            .AddIngredient(Terraria.ID.ItemID.SoulofNight, 5)
             .AddIngredient(Terraria.ID.ItemID.FallenStar, 5)
-            .AddTile(Terraria.ID.TileID.Anvils)
+            .AddTile(Terraria.ID.TileID.MythrilAnvil)
             .Register();
     }
 }

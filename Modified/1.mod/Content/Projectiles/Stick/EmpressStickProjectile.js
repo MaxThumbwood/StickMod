@@ -65,9 +65,9 @@ export class EmpressStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 220;
-    WideDPSMult = 1.05;      // + mobility
-    HeavyDPSMult = 1.4;      // + stored lances and burst
+    TapDPS = 375;
+    WideDPSMult = 1.35;      // + mobility
+    HeavyDPSMult = 1.9;      // + stored lances and burst
     SpinDPSMult = 1.0;
     BaseKnockback = 5;
     SizeScale = 1.25;
@@ -93,8 +93,8 @@ export class EmpressStickProjectile extends ComboStickProjectile {
 
     LanceShare = 0.6;        // the stab's launched lance (x stab hit)
     RingShare = 0.25;        // ring lance cut, per enemy every 12 ticks (x twirl hit)
-    DanceShare = 0.3;        // each stored lance launched by the Sun Dance (x heavy hit)
-    BurstShare = 0.4;        // the burst of light (x heavy hit)
+    DanceShare = 0.46;        // each stored lance launched by the Sun Dance (x heavy hit)
+    BurstShare = 0.72;        // the burst of light (x heavy hit)
     ChargeSpeed = 17; ChargeUntil = 0.45;
     DayBonus = 0.15;
     Colors = [[200, 120, 255], [255, 170, 230], [255, 250, 240]];

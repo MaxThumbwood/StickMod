@@ -20,9 +20,9 @@ export class LightsaberStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 34;             // + lightning, + the thrown saber (turn 30: 48 -> 34, optional side stick)
+    TapDPS = 44;             // + lightning, + the thrown saber (turn 30: 48 -> 34, optional side stick)
     BladeSounds = true;      // sword-shaped: keeps the sword swing sounds (turn 35)
-    HeavyDPSMult = 1.3;      // the throw: one big hit per enemy on the way out (stuck/return hits extra)
+    HeavyDPSMult = 1.65;      // the throw: one big hit per enemy on the way out (stuck/return hits extra)
     BaseKnockback = 3.5;
     SizeScale = 1.1;
     Bend = 0;                // energy blades don't bend
@@ -35,7 +35,7 @@ export class LightsaberStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 11;
     BodyLean = 1.1; LungeSpeed = 2.5;
 
-    LightningDamageMultiplier = 0.5;
+    LightningDamageMultiplier = 0.72;
     LightningRelease = 0.5;
     ThrowSpeed = 15;
 

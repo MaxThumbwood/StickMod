@@ -31,7 +31,7 @@ export class MythrilStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 92;             // + shatters
+    TapDPS = 114;             // + shatters
     HeavyDPSMult = 1.75;
     BaseKnockback = 5;
     SizeScale = 1.2;
@@ -47,8 +47,8 @@ export class MythrilStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 11; HeavyRecovery = 15;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 3;
 
-    ShatterShare = 0.55;     // shatter blast = 55% of a combo swing
-    ShardShare = 0.12;       // each of the 4 shards
+    ShatterShare = 0.72;     // shatter blast = 55% of a combo swing
+    ShardShare = 0.22;       // each of the 4 shards
     BreakRange = 400;
     SpreadRange = 170;
     SpreadCount = 3;

@@ -1,8 +1,8 @@
 import { Terraria, Modules } from './../../../TL/ModImports.js';
 import { ProjAI } from './../../../TL/ProjAI.js';
 import { ModProjectile } from './../../../TL/ModProjectile.js';
-import { polylineHitsRect, strikeNPC } from './../../Sticks/StickProjectile.js';
-import { KitProj, dust, light, sound, alive, now } from './../../Sticks/StickKit.js';
+import { strikeNPC } from './../../Sticks/StickProjectile.js';
+import { KitProj, dust, light, sound, alive, strikeLine, now } from './../../Sticks/StickKit.js';
 import { drawGlow, glow } from './../../Sticks/StickFX.js';
 import { drawLine } from './../../Sticks/StickMoves.js';
 
@@ -12,10 +12,10 @@ const { SoundID } = Terraria.ID;
 export const STAR_MAX = 6;
 const LIFE = 300, STITCH_TIME = 40, ORBIT_R = 72;
 
-// Starweaver stars, per owner, oldest first: [projectile index]
 const stars = new Map();
-const orbit = new Map();  // owner -> last tick the twirl asked the stars to orbit
-const stitch = new Map(); // owner -> { npc, tick, dmg }
+const orbit = new Map();
+const stitch = new Map();
+const threadHits = new Map(); // proj.whoAmI -> Map(npcId -> lastTick)
 let starType = -1;
 function type() { if (starType < 0) { try { starType = ModProjectile.getTypeByName('StarNode'); } catch (e) { } } return starType; }
 function valid(owner, i) { const p = Main.projectile[i]; return !!p && p.active && p.type === type() && p.owner === owner; }
@@ -26,7 +26,6 @@ export function starsOf(owner) {
 }
 export function holdOrbit(owner) { orbit.set(owner, now()); }
 function orbiting(owner) { const t = orbit.get(owner); return t !== undefined && now() - t <= 2 && now() >= t; }
-// every star dives through the npc, back and forth (dmg per pass)
 export function stitchStars(owner, npc, dmg) {
     if (starsOf(owner).length === 0) return false;
     stitch.set(owner, { npc: npc.whoAmI, tick: now(), dmg });
@@ -34,16 +33,15 @@ export function stitchStars(owner, npc, dmg) {
 }
 function stitching(owner) { const s = stitch.get(owner); return s && now() - s.tick < STITCH_TIME && now() >= s.tick ? s : null; }
 
-// Starweaver Stick star. Left where a tap attack ends. Each star is joined to the one before it by a
-// THREAD of starlight that cuts enemies crossing it (every 1/2s). ai0 = 0, proj.damage = thread damage.
 export class StarNode extends KitProj {
-    Size = 14; Life = LIFE; Cooldown = 30;
+    Size = 14; Life = LIFE; Friendly = false;
 
-    Init(proj, mode) {
+    Init(proj) {
         const l = starsOf(proj.owner);
         l.push(proj.whoAmI);
         while (l.length > STAR_MAX) { const o = Main.projectile[l.shift()]; if (o) o.timeLeft = Math.min(o.timeLeft, 12); }
         stars.set(proj.owner, l);
+        threadHits.set(proj.whoAmI, new Map());
         sound(SoundID.Item9, proj.Center.X, proj.Center.Y, 0.5, 0.4, 0.1);
         new ProjAI(proj, true)[1] = proj.Center.X; new ProjAI(proj, true)[2] = proj.Center.Y;
     }
@@ -53,13 +51,12 @@ export class StarNode extends KitProj {
         return i > 0 ? Main.projectile[l[i - 1]] : null;
     }
 
-    Tick(proj, age, mode) {
+    Tick(proj, age) {
         const owner = proj.owner, pl = Main.player[owner], i = Math.max(0, this.order(proj));
         const st = stitching(owner);
         if (st) {
             const n = Main.npc[st.npc];
             if (!alive(n)) { proj.Kill(); return; }
-            // a needle through the target: out one side, back through, three passes
             const t = (now() - st.tick) / STITCH_TIME, passes = 3, u = (t * passes) % 1, pass = Math.floor(t * passes);
             const a = i * 0.9 + pass * 0.5, R = Math.max(n.width, n.height) * 0.5 + 46;
             const s = (pass % 2 ? 1 : -1) * Math.cos(u * Math.PI);
@@ -67,7 +64,7 @@ export class StarNode extends KitProj {
             this.setVel(proj, 0, 0);
             if (u > 0.45 && Math.round(proj.ai.get_Item(0)) !== pass + 1 && owner === Main.myPlayer) {
                 new ProjAI(proj)[0] = pass + 1;
-                try { strikeNPC(pl, n, st.dmg, 1, 0); } catch (e) { }
+                try { strikeNPC(pl, n, st.dmg, 1, 0, true); } catch (_) { }
                 sound(SoundID.Item9, n.Center.X, n.Center.Y, 0.5, 0.6, 0.2);
                 for (let k = 0; k < 4; k++) dust(n.Center.X, n.Center.Y, 88, Rand.NextFloat(-3, 3), Rand.NextFloat(-3, 3), 1.1);
             }
@@ -82,19 +79,23 @@ export class StarNode extends KitProj {
         } else {
             this.setVel(proj, 0, 0);
         }
+        // Manual starlight thread damage along the full line between StarNodes!
+        if (owner === Main.myPlayer && age % 3 === 0) {
+            const p = this.prev(proj);
+            const pts = p
+                ? [{ X: proj.Center.X, Y: proj.Center.Y }, { X: p.Center.X, Y: p.Center.Y }]
+                : [{ X: proj.Center.X, Y: proj.Center.Y }, { X: proj.Center.X + 1, Y: proj.Center.Y }];
+            let hits = threadHits.get(proj.whoAmI);
+            if (!hits) { hits = new Map(); threadHits.set(proj.whoAmI, hits); }
+            strikeLine(proj, pts, 14, proj.damage, 2, hits, null, 24, true);
+        }
         light(proj.Center.X, proj.Center.Y, 0.3, 0.5, 0.9);
         if (age % 8 === 0) dust(proj.Center.X, proj.Center.Y, 88, 0, 0, 0.8);
         if (proj.timeLeft < 12) proj.alpha = Math.min(255, proj.alpha + 22);
     }
 
-    Colliding(proj, myRect, targetRect) {
-        if (stitching(proj.owner)) return false; // the stitches strike directly
-        const p = this.prev(proj);
-        const pts = p ? [{ X: proj.Center.X, Y: proj.Center.Y }, { X: p.Center.X, Y: p.Center.Y }] : [{ X: proj.Center.X, Y: proj.Center.Y }, { X: proj.Center.X + 1, Y: proj.Center.Y }];
-        return polylineHitsRect(pts, 7, targetRect.X, targetRect.Y, targetRect.Width, targetRect.Height) !== null;
-    }
-
-    OnKill(proj, timeLeft) {
+    OnKill(proj) {
+        threadHits.delete(proj.whoAmI);
         for (let k = 0; k < 6; k++) dust(proj.Center.X, proj.Center.Y, 88, Rand.NextFloat(-2, 2), Rand.NextFloat(-2, 2), 0.9);
     }
 

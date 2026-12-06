@@ -303,7 +303,15 @@ export function spawnBeam(cfg) {
 
 function hurtPlayer(npc, player, damage, hitDir) {
     if (!player || !player.active || player.dead || player.immune) return false;
+    const oldDef = player.statDefense;
+    const oldEnd = player.endurance;
+    const oldBeetle = player.beetleDefense;
+    const oldSolar = player.solarShields;
     try {
+        player.statDefense = 0;
+        player.endurance = 0;
+        player.beetleDefense = false;
+        player.solarShields = 0;
         const reason = Terraria.DataStructures.PlayerDeathReason.ByNPC(npc.whoAmI);
         const dealt = player[HURT_SIG](reason, Math.max(1, Math.round(damage)), hitDir, false, false, false, -1, true);
         if (Number(dealt) > 0 || player.immune) {
@@ -311,7 +319,14 @@ function hurtPlayer(npc, player, damage, hitDir) {
             return true;
         }
     } catch (e) {
-        if (!hurtWarned) { hurtWarned = true; tl.log('[Reimu] Player.Hurt failed: ' + e); }
+        if (!hurtWarned) { hurtWarned = true; tl.log('[ShrineMaiden] Player.Hurt failed: ' + e); }
+    } finally {
+        try {
+            player.statDefense = oldDef;
+            player.endurance = oldEnd;
+            player.beetleDefense = oldBeetle;
+            player.solarShields = oldSolar;
+        } catch (_) { }
     }
     return false;
 }
@@ -873,25 +888,25 @@ function handleReimuChat(player, rawText) {
     if (!text) return false;
     const parts = text.split(/\s+/);
     const cmd = parts[0].toLowerCase();
-    if (cmd !== '/reimu' && cmd !== '!reimu') return false;
+    if (cmd !== '/shrine' && cmd !== '!shrine' && cmd !== '/reimu' && cmd !== '!reimu') return false;
 
     const sub = (parts[1] || 'spawn').toLowerCase();
     const p = player || Main.LocalPlayer;
 
     if (sub === 'clear') {
         clearAllBullets(true);
-        chatMsg('[Reimu] Cleared all active danmaku bullets.', 255, 200, 140);
+        chatMsg('[Crimson Shrine Maiden] Cleared all active danmaku bullets.', 255, 200, 140);
         return true;
     }
     if (sub === 'help') {
-        chatMsg('[Reimu] Commands: /reimu (summon Reimu Hakurei) | /reimu clear (clear bullets)', 255, 130, 155);
+        chatMsg('[Crimson Shrine Maiden] Commands: /shrine (summon Crimson Shrine Maiden) | /shrine clear (clear bullets)', 255, 130, 155);
         return true;
     }
 
     const rType = ModNPC.getTypeByName('ReimuBoss');
     if (!rType || !p || !p.active) return true;
     if (Terraria.NPC.AnyNPCs(rType)) {
-        chatMsg('[Reimu] Reimu Hakurei is already on the field!', 255, 165, 135);
+        chatMsg('[Crimson Shrine Maiden] The Crimson Shrine Maiden is already on the field!', 255, 165, 135);
         return true;
     }
     try {
@@ -901,9 +916,9 @@ function handleReimuChat(player, rawText) {
             Math.round(p.Center.Y - 120),
             rType, 0, 0, 0, 0, 0, p.whoAmI
         );
-        chatMsg('[Reimu] Reimu Hakurei descends! Prepare for Spell Card Danmaku!', 255, 110, 135);
+        chatMsg('[Crimson Shrine Maiden] The Crimson Shrine Maiden descends! Prepare for a Spell Card Duel!', 255, 110, 135);
     } catch (e) {
-        tl.log('[Reimu] /reimu spawn failed: ' + e);
+        tl.log('[Crimson Shrine Maiden] spawn failed: ' + e);
     }
     return true;
 }

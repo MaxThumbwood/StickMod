@@ -33,9 +33,9 @@ export class HeartstringStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 105;            // + 40-70% on the beat
-    WideDPSMult = 1.1;       // + lifelines
-    HeavyDPSMult = 1.6;      // + the stopped heart
+    TapDPS = 128;            // + 40-70% on the beat
+    WideDPSMult = 1.3;       // + lifelines
+    HeavyDPSMult = 1.85;      // + the stopped heart
     BaseKnockback = 4;
     SizeScale = 1.15;
     Bend = 0.7;
@@ -60,7 +60,7 @@ export class HeartstringStickProjectile extends ComboStickProjectile {
     LifelineShare = 0.35;    // per pulse (4)
     MaxLifelines = 3;
     HeavyHitFrom = 0.35;     // the pull-back never spends the thrust
-    HeartShare = 0.3;        // per beat (3, last one double), +15% per tempo spent
+    HeartShare = 0.46;        // per beat (3, last one double), +15% per tempo spent
     Colors = [[120, 0, 20], [230, 40, 60], [255, 200, 200]];
 
     once(proj, tag) {

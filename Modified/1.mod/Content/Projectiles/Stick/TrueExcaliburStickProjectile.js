@@ -39,10 +39,10 @@ export class TrueExcaliburStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 170;
+    TapDPS = 205;
     BladeSounds = true;      // sword-shaped: keeps the sword swing sounds (turn 35)
-    WideDPSMult = 1.2;
-    HeavyDPSMult = 1.7;      // the planted staff; the chains add per-brand damage on top
+    WideDPSMult = 1.35;
+    HeavyDPSMult = 1.9;      // the planted staff; the chains add per-brand damage on top
     BaseKnockback = 5.5;
     SizeScale = 1.3;
     Bend = 0.5;
@@ -67,7 +67,7 @@ export class TrueExcaliburStickProjectile extends ComboStickProjectile {
     StabRecovery = 4; SwingRecovery = 7; WideRecovery = 10; HeavyRecovery = 14;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 0;
 
-    RipShare = 0.3;         // per brand ripped
+    RipShare = 0.44;         // per brand ripped
     ChainBase = 0.75;        // chain snap = (base + per brand) x heavy hit
     ChainPerBrand = 0.3;
     HeavyHitFrom = 0.3;
