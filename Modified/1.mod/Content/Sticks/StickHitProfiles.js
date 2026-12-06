@@ -3,10 +3,9 @@ import { spawnFlash, sparkle } from './StickFX.js';
 import { ImpactMode } from './../Projectiles/Stick/StickFlash.js';
 
 const { Main } = Terraria;
-const { Color, Vector2 } = Modules;
+const { Color, Vector2, Effects } = Modules;
 const { SoundID } = Terraria.ID;
 const NewDust = Terraria.Dust['int NewDust(Vector2 Position, int Width, int Height, int Type, float SpeedX, float SpeedY, int Alpha, Color newColor, float Scale)'];
-const PlaySound = Terraria.Audio.SoundEngine['SlotId PlaySound(SoundStyle style, Nullable`1 position, SoundUpdateCallback updateCallback)'];
 function dust(x, y, id, vx = 0, vy = 0, scale = 1, noGrav = true) {
     const i = NewDust(Vector2.new(x - 3, y - 3), 6, 6, id, vx, vy, 0, Color.White, scale);
     const d = Main.dust[i];
@@ -14,8 +13,7 @@ function dust(x, y, id, vx = 0, vy = 0, scale = 1, noGrav = true) {
 }
 function sound(style, x, y, vol = 0.5, pitch = 0, pitchVar = 0.1) {
     try {
-        const s = style.WithVolumeScale(vol).WithPitchOffset(pitch + (Math.random() * 2 - 1) * pitchVar);
-        PlaySound(s, Vector2.new(x, y), null);
+        Effects.PlaySound(style, Math.round(x), Math.round(y), 1, pitch + (Math.random() * 2 - 1) * pitchVar, vol);
     } catch (_) { }
 }
 
