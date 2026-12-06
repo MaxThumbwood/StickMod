@@ -29,10 +29,10 @@ export class SpectreStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 185;
-    WideDPSMult = 0.85;      // + mirrored twin (0.4)
-    HeavyDPSMult = 1.2;      // + twin replay + released spirit
-    SpinDPSMult = 0.8;       // + crossed twin
+    TapDPS = 270;
+    WideDPSMult = 1.25;      // + mirrored twin (0.4)
+    HeavyDPSMult = 1.7;      // + twin replay + released spirit
+    SpinDPSMult = 1.05;       // + crossed twin
     BaseKnockback = 4.5;
     SizeScale = 1.2;
     Bend = 0.6;
@@ -56,8 +56,8 @@ export class SpectreStickProjectile extends ComboStickProjectile {
     BodyLean = 0.9; LungeSpeed = 3.5; HeavyHop = 0;
     HeavyHitFrom = 0.3;
 
-    TwinShare = 0.4;         // every twin hit (x the hit it copies)
-    SpiritShare = 0.25;      // released spirit, each hit every 1/3s (x heavy hit)
+    TwinShare = 0.55;         // every twin hit (x the hit it copies)
+    SpiritShare = 0.45;      // released spirit, each hit every 1/3s (x heavy hit)
     TwinDelay = 16;          // ticks the twin lags behind
     Colors = [[60, 120, 230], [130, 210, 255], [235, 250, 255]];
 

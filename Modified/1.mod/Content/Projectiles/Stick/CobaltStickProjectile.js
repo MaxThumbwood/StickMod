@@ -48,8 +48,8 @@ export class CobaltStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 74;             // + up to 40% faster attacks (~104 at full momentum)
-    HeavyDPSMult = 1.7;      // + needles
+    TapDPS = 104;             // + up to 40% faster attacks (~104 at full momentum)
+    HeavyDPSMult = 1.85;      // + needles
     BaseKnockback = 4.5;
     SizeScale = 1.15;
     Bend = 0.7;
@@ -66,7 +66,7 @@ export class CobaltStickProjectile extends StickProjectile {
 
     SpeedPerStack = 0.08;
     WakeShare = 0.4;         // the wake = 40% of the wide swing
-    NeedleShare = 0.15;      // each needle = 15% of the heavy swing
+    NeedleShare = 0.28;      // each needle = 15% of the heavy swing
     Colors = [[30, 90, 230], [90, 170, 255], [220, 245, 255]];
 
     timeMult(proj) {

@@ -1,7 +1,7 @@
-// Official Friday Night Funkin' "Blammed" (Hard) chart compiled from FunkinCrew/funkin.assets
+// Rhythm Duel "Overdrive Beat" (Hard) note chart
 // Format per note: [timeMs, lane (0=Left, 1=Down, 2=Up, 3=Right), optional sustainMs]
 export const FNF_SONG_META = {
-    title: 'BLAMMED',
+    title: 'OVERDRIVE BEAT',
     subtitle: 'HARD - 165 BPM',
     bpm: 165,
     speed: 2.3,

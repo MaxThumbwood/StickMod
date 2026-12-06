@@ -35,9 +35,9 @@ export class FishronStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 235;
-    WideDPSMult = 1.0;       // + bubbles
-    HeavyDPSMult = 1.5;      // + sharknado
+    TapDPS = 360;
+    WideDPSMult = 1.35;       // + bubbles
+    HeavyDPSMult = 1.95;      // + sharknado
     SpinDPSMult = 1.0;
     BaseKnockback = 6;
     SizeScale = 1.15;
@@ -61,10 +61,10 @@ export class FishronStickProjectile extends ComboStickProjectile {
     BodyLean = 1; LungeSpeed = 3.5; HeavyHop = 0;
     HeavyHitFrom = 0.35;
 
-    SharkShare = 0.2;        // each Gore sharkron (x tap hit)
-    BubbleShare = 0.2;       // each of 4 bubbles (x wide hit)
-    NadoShare = 0.08;        // sharknado shred, every 10 ticks for 3s (x heavy hit)
-    NadoSharkShare = 0.25;   // sharknado sharkron, every 40 ticks (x heavy hit)
+    SharkShare = 0.36;        // each Gore sharkron (x tap hit)
+    BubbleShare = 0.34;       // each of 4 bubbles (x wide hit)
+    NadoShare = 0.22;        // sharknado shred, every 10 ticks for 3s (x heavy hit)
+    NadoSharkShare = 0.42;   // sharknado sharkron, every 40 ticks (x heavy hit)
     Colors = [[30, 90, 140], [90, 200, 220], [230, 255, 255]];
 
     once(proj, tag) {

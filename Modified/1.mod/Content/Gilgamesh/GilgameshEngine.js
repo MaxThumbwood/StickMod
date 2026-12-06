@@ -35,24 +35,24 @@ const MAX_ARCS = 24;
 const MAX_CRACKS = 16;
 const MAX_SKY_STRIKES = 10;
 
-// 8 Distinct Randomized Gate of Babylon Legendary Weapons (matching approved v5 sim)
+// 8 Distinct Randomized Vault of Relics Weapons
 export const GOB_WEAPONS = [
-    { key: 'GobSwordGold',   name: 'Merodach',   speed: 10.6, rgb: [255, 224, 118], spin: 0,    scale: 1.12, r: 10 },
-    { key: 'GobLanceRed',    name: 'Gae Bolg',   speed: 13.0, rgb: [255, 54,  88],  spin: 0,    scale: 1.12, r: 9  },
-    { key: 'GobSpiralBlade', name: 'Caladbolg',  speed: 11.4, rgb: [255, 142, 162], spin: 0,    scale: 1.12, r: 10 },
-    { key: 'GobDragonSword', name: 'Gram',       speed: 11.0, rgb: [110, 212, 255], spin: 0,    scale: 1.12, r: 10 },
-    { key: 'GobVajra',       name: 'Vajra',      speed: 12.2, rgb: [255, 236, 128], spin: 0,    scale: 1.08, r: 10 },
-    { key: 'GobHarpe',       name: 'Harpe',      speed: 10.2, rgb: [255, 210, 90],  spin: 0.24, scale: 1.12, r: 11 },
-    { key: 'GobHalberd',     name: 'Halberd',    speed: 9.8,  rgb: [255, 174, 66],  spin: 0.18, scale: 1.14, r: 12 },
-    { key: 'GobRoyalKris',   name: 'Royal Kris', speed: 12.6, rgb: [255, 206, 102], spin: 0,    scale: 1.05, r: 8  },
+    { key: 'GobSwordGold',   name: 'Solar Brand',   speed: 10.6, rgb: [255, 224, 118], spin: 0,    scale: 1.12, r: 10 },
+    { key: 'GobLanceRed',    name: 'Crimson Pike',  speed: 13.0, rgb: [255, 54,  88],  spin: 0,    scale: 1.12, r: 9  },
+    { key: 'GobSpiralBlade', name: 'Helix Sabre',   speed: 11.4, rgb: [255, 142, 162], spin: 0,    scale: 1.12, r: 10 },
+    { key: 'GobDragonSword', name: 'Drake Fang',    speed: 11.0, rgb: [110, 212, 255], spin: 0,    scale: 1.12, r: 10 },
+    { key: 'GobVajra',       name: 'Thunder Prong', speed: 12.2, rgb: [255, 236, 128], spin: 0,    scale: 1.08, r: 10 },
+    { key: 'GobHarpe',       name: 'Reaper Sickle', speed: 10.2, rgb: [255, 210, 90],  spin: 0.24, scale: 1.12, r: 11 },
+    { key: 'GobHalberd',     name: 'Royal Halberd', speed: 9.8,  rgb: [255, 174, 66],  spin: 0.18, scale: 1.14, r: 12 },
+    { key: 'GobRoyalKris',   name: 'Gilded Kris',   speed: 12.6, rgb: [255, 206, 102], spin: 0,    scale: 1.05, r: 8  },
 ];
 
-// Canon Enuma Elish Chant Timeline (8.2s = 492 ticks)
+// World Sunder Chant Timeline (8.2s = 492 ticks)
 export const ENUMA_CHANT = [
-    { at: 0,   end: 114, line: 'I speak of the beginning.', intensity: 0.35, climax: false },
-    { at: 114, end: 246, line: 'Heaven and Earth are divided, and nothingness celebrates creation.', intensity: 0.65, climax: false },
-    { at: 246, end: 402, line: 'My Sword of Rupture rends the world apart - the vortex that turns the stars, this heavenly hell signifies the end of the eve of genesis!', intensity: 0.92, climax: false },
-    { at: 402, end: 492, line: 'Subside with death... ENUMA ELISH!!', intensity: 1.0, climax: true },
+    { at: 0,   end: 114, line: 'Hear the decree of the Sovereign Vault.', intensity: 0.35, climax: false },
+    { at: 114, end: 246, line: 'Sky and earth are torn asunder, and the void bows before my crown.', intensity: 0.65, climax: false },
+    { at: 246, end: 402, line: 'My Sovereign Rupture Blade cleaves the horizon - a tempest of falling stars proclaiming the end of your era!', intensity: 0.92, climax: false },
+    { at: 402, end: 492, line: 'Kneel before ruin... WORLD SUNDER!!', intensity: 1.0, climax: true },
 ];
 
 // Shared encounter state read by GilgameshBoss & GilgameshHUD
@@ -199,8 +199,8 @@ export function startGilSession(npcId, cx, cy) {
     state.chantIntensity = 0;
     state.chantClimax = false;
     state.enumaTicksLeft = state.enumaMaxTicks;
-    state.subtitleSpeaker = 'GILGAMESH';
-    state.subtitleText = 'Mongrel... you dare make the King of Heroes draw his finest treasure?';
+    state.subtitleSpeaker = 'TYRANT KING';
+    state.subtitleText = 'Insolent worm... you dare force the Tyrant King to unseal his greatest relic?';
     state.subtitleTicks = 280;
     state.toastTicks = 0;
     state.redNodes.length = 0;
@@ -226,11 +226,11 @@ export function endGilSession(asVictory = false) {
     state.redNodes.length = 0;
     state.letterbox = 0;
     if (asVictory) {
-        state.toastTitle = 'ENUMA ELISH ENDURED!';
-        state.toastSub = 'The King of Heroes acknowledges you - Ea awaits!';
+        state.toastTitle = 'WORLD SUNDER ENDURED!';
+        state.toastSub = 'The Tyrant King acknowledges you - the Sovereign Rupture Blade awaits!';
         state.toastTicks = 240;
-        state.subtitleSpeaker = 'GILGAMESH';
-        state.subtitleText = 'Hmph... to endure Enuma Elish itself. You have earned the right to behold my finest treasure.';
+        state.subtitleSpeaker = 'TYRANT KING';
+        state.subtitleText = 'Hmph... to endure World Sunder itself. You have earned the right to wield my Sovereign Rupture Blade.';
         state.subtitleTicks = 240;
     } else {
         state.vignetteAlpha = 0;
@@ -326,7 +326,7 @@ export function spawnGilSkyStrike(x, yBot, height, rgb) {
     spawnGilFlipbook('VfxSmokeSheet', x, yBot - 12, 68, [96, 78, 102], 38, (Math.random() - 0.5) * 0.9, -0.7, false);
 }
 
-export function spawnGilGatePortal(x, y, angle, weaponIdx, delay, crimson = false, damage = 58) {
+export function spawnGilGatePortal(x, y, angle, weaponIdx, delay, crimson = false, damage = 245) {
     if (state.portals.length >= MAX_PORTALS) return;
     const wDef = GOB_WEAPONS[weaponIdx % GOB_WEAPONS.length];
     state.portals.push({
@@ -335,11 +335,11 @@ export function spawnGilGatePortal(x, y, angle, weaponIdx, delay, crimson = fals
     });
 }
 
-export function spawnGilEnkiduChain(x0, y0, angle, len = 660, damage = 64) {
+export function spawnGilEnkiduChain(x0, y0, angle, len = 660, damage = 255) {
     state.chains.push({ x0, y0, angle, len, damage, age: 0, warn: 32, active: 26, fade: 14 });
 }
 
-export function spawnGilCrescent(x, y, angle, speed = 8.4, damage = 62) {
+export function spawnGilCrescent(x, y, angle, speed = 8.4, damage = 265) {
     if (state.crescents.length >= MAX_CRESCENTS) return;
     state.crescents.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
@@ -347,18 +347,18 @@ export function spawnGilCrescent(x, y, angle, speed = 8.4, damage = 62) {
     });
 }
 
-export function spawnGilBombNode(x, y, fuse = 64, damage = 68) {
+export function spawnGilBombNode(x, y, fuse = 64, damage = 275) {
     const keys = ['EaRedNode1', 'EaRedNode2', 'EaRedNode3'];
     state.bombNodes.push({
         x, y, age: 0, fuse, damage, key: keys[Math.floor(Math.random() * 3)],
     });
 }
 
-export function spawnGilRift(x0, y0, angle, width = 34, warn = 38, active = 28, damage = 78) {
+export function spawnGilRift(x0, y0, angle, width = 34, warn = 38, active = 28, damage = 290) {
     state.rifts.push({ x0, y0, angle, len: 1180, width, damage, age: 0, warn, active, fade: 14 });
 }
 
-export function startGilEnumaBeam(startAngle, sweepDir, sweepRange, width = 62, warn = 34, active = 96, damage = 92) {
+export function startGilEnumaBeam(startAngle, sweepDir, sweepRange, width = 62, warn = 34, active = 96, damage = 320) {
     state.enumaBeam = {
         angle: startAngle,
         sweepDir,
@@ -372,15 +372,32 @@ export function startGilEnumaBeam(startAngle, sweepDir, sweepRange, width = 62, 
     };
 }
 
-// ---------------- Fair Collision & Damage ----------------
+// ---------------- Fair Collision & Armor-Ignoring True Damage (200+) ----------------
 function hurtPlayer(player, dmg, hitDir) {
     if (!player || !player.active || player.dead) return;
     if (player.immune || Number(player.immuneTime) > 0) return;
+    // Floor at 240 raw so even -15% Terraria hurt variance deals 204+ true damage ignoring armor/defense
+    const rawDmg = Math.max(240, Math.round(dmg));
+    const oldDef = player.statDefense;
+    const oldEnd = player.endurance;
+    const oldBeetle = player.beetleDefense;
+    const oldSolar = player.solarShields;
     try {
+        player.statDefense = 0;
+        player.endurance = 0;
+        player.beetleDefense = false;
+        player.solarShields = 0;
         const Reason = Terraria.DataStructures.PlayerDeathReason.ByNPC(state.npcId >= 0 ? state.npcId : 0);
-        player[HURT_SIG](Reason, Math.max(1, Math.round(dmg)), hitDir || 1, false, false, false, -1, true);
+        player[HURT_SIG](Reason, rawDmg, hitDir || 1, false, false, false, -1, true);
     } catch (e) {
-        if (!hurtWarned) { hurtWarned = true; tl.log('[Gilgamesh] player hurt failed: ' + e); }
+        if (!hurtWarned) { hurtWarned = true; tl.log('[TyrantKing] player hurt failed: ' + e); }
+    } finally {
+        try {
+            player.statDefense = oldDef;
+            player.endurance = oldEnd;
+            player.beetleDefense = oldBeetle;
+            player.solarShields = oldSolar;
+        } catch (_) { }
     }
 }
 
@@ -1022,8 +1039,8 @@ function drawGilWorldForeground(player) {
             const c = state.crescents[i];
             const fade = Math.min(1, (c.life - c.age) / 18);
             if (slashTex) {
-                drawWorldTex(sb, slashTex, c.x, c.y, rgba(12, 2, 10, 210 * fade), c.angle, 0.58, 0.58);
-                drawWorldTex(sb, slashTex, c.x, c.y, addGlow(255, 30, 68, 0.90 * fade), c.angle, 0.52, 0.52);
+                drawWorldTex(sb, slashTex, c.x, c.y, rgba(12, 2, 10, 210 * fade), c.angle + Math.PI * 0.5, 0.58, 0.58);
+                drawWorldTex(sb, slashTex, c.x, c.y, addGlow(255, 30, 68, 0.90 * fade), c.angle + Math.PI * 0.5, 0.52, 0.52);
             }
             if (waveTex) {
                 drawWorldTex(sb, waveTex, c.x, c.y, rgba(255, 240, 244, 240 * fade), c.angle, 1.15, 1.15);
@@ -1214,40 +1231,40 @@ function handleGilChat(player, rawText) {
     if (!text) return false;
     const parts = text.split(/\s+/);
     const cmd = parts[0].toLowerCase();
-    if (cmd !== '/gilgamesh' && cmd !== '!gilgamesh' && cmd !== '/gil' && cmd !== '!gil') return false;
+    if (cmd !== '/tyrant' && cmd !== '!tyrant' && cmd !== '/gilgamesh' && cmd !== '!gilgamesh' && cmd !== '/gil' && cmd !== '!gil') return false;
 
     const sub = (parts[1] || 'spawn').toLowerCase();
     const p = player || Main.LocalPlayer;
 
     if (sub === 'clear') {
         clearGilCombat();
-        gilChat('[Gilgamesh] Cleared active Gate of Babylon & Enuma Elish projectiles.', 255, 212, 110);
+        gilChat('[Tyrant King] Cleared active Vault of Relics & World Sunder projectiles.', 255, 212, 110);
         return true;
     }
-    if (sub === 'enuma') {
+    if (sub === 'enuma' || sub === 'sunder') {
         const gType = ModNPC.getTypeByName('GilgameshBoss');
         if (gType) {
             for (let i = 0; i < Main.maxNPCs; i++) {
                 const n = Main.npc[i];
                 if (n && n.active && n.type === gType) {
                     n.life = Math.max(1, Math.floor(n.lifeMax * 0.30));
-                    gilChat('[Gilgamesh] Forced boss HP to 30% - Enuma Elish Chant begins!', 255, 76, 98);
+                    gilChat('[Tyrant King] Forced boss HP to 30% - World Sunder Chant begins!', 255, 76, 98);
                     return true;
                 }
             }
         }
-        gilChat('[Gilgamesh] No active Gilgamesh boss found. Run /gilgamesh first!', 255, 165, 130);
+        gilChat('[Tyrant King] No active Tyrant King found. Run /tyrant first!', 255, 165, 130);
         return true;
     }
     if (sub === 'help') {
-        gilChat('[Gilgamesh] Commands: /gilgamesh (summon) | /gilgamesh enuma (trigger 30% Enuma Elish) | /gilgamesh clear', 255, 212, 110);
+        gilChat('[Tyrant King] Commands: /tyrant (summon) | /tyrant sunder (trigger 30% World Sunder) | /tyrant clear', 255, 212, 110);
         return true;
     }
 
     const gType = ModNPC.getTypeByName('GilgameshBoss');
     if (!gType || !p || !p.active) return true;
     if (Terraria.NPC.AnyNPCs(gType)) {
-        gilChat('[Gilgamesh] The King of Heroes is already on the field!', 255, 175, 110);
+        gilChat('[Tyrant King] The Tyrant King is already on the field!', 255, 175, 110);
         return true;
     }
     try {
@@ -1257,9 +1274,9 @@ function handleGilChat(player, rawText) {
             Math.round(p.Center.Y - 150),
             gType, 0, 0, 0, 0, 0, p.whoAmI
         );
-        gilChat('[Gilgamesh] Gilgamesh, King of Heroes descends!', 255, 212, 92);
+        gilChat('[Tyrant King] The Tyrant King, Sovereign of Vaults descends!', 255, 212, 92);
     } catch (e) {
-        tl.log('[Gilgamesh] /gilgamesh spawn failed: ' + e);
+        tl.log('[Tyrant King] spawn failed: ' + e);
     }
     return true;
 }

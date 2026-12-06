@@ -22,8 +22,8 @@ export class CrystalStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 76;             // + ricochets
-    HeavyDPSMult = 1.6;      // + prism beams
+    TapDPS = 108;             // + ricochets
+    HeavyDPSMult = 1.85;      // + prism beams
     BaseKnockback = 4.5;
     SizeScale = 1.15;
     Bend = 0.4;
@@ -38,13 +38,13 @@ export class CrystalStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 10; HeavyRecovery = 14;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 3;
 
-    FragShare = 0.12;        // each ricochet hit
+    FragShare = 0.26;        // each ricochet hit
     FragBounces = 3;
     FragCooldown = 30;
     StormShards = 5;
-    StormShare = 0.12;
+    StormShare = 0.25;
     StormRelease = 0.5;
-    BeamShare = 0.12;        // each prism beam hit (an enemy is hit every 10 ticks while in a beam)
+    BeamShare = 0.24;        // each prism beam hit (an enemy is hit every 10 ticks while in a beam)
     Colors = [[90, 160, 255], [255, 140, 230], [240, 250, 255]];
 
     chargePose(proj, player, aim, pull) {

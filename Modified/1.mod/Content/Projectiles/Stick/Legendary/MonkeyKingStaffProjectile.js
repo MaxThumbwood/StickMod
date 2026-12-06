@@ -155,7 +155,7 @@ export class MonkeyKingStaffProjectile extends KitStick {
             const dmg = this.shareDamage(proj, state, 0.65);
             sound(SoundID.Item14, tip.X, tip.Y, 0.85, -0.3, 0.05);
             shake(proj, 6.5, 14, proj.rotation);
-            spawnFlash(proj, tip.X, tip.Y, 1.5, 2, 3);
+            spawnFlash(proj, tip.X, tip.Y, 78, 11, 3, proj.rotation);
             spawnBlast(proj, tip.X, tip.Y, 115, dmg, 8.5, 1);
             for (let i = 0; i < 18; i++) {
                 const a = (Math.PI * 2 * i) / 18;
@@ -169,7 +169,7 @@ export class MonkeyKingStaffProjectile extends KitStick {
         if (monkeyMode() === 1 && (state === StickState.HeavySwing || state === StickState.WideSwing)) {
             if (this.once(proj, 'monkey-titan-ground')) {
                 shake(proj, state === StickState.HeavySwing ? 7 : 4, 12);
-                spawnFlash(proj, point.X, point.Y, state === StickState.HeavySwing ? 1.4 : 1.0, 1, 3);
+                spawnFlash(proj, point.X, point.Y, state === StickState.HeavySwing ? 72 : 52, 11, 3, -Math.PI * 0.5);
                 for (let i = 0; i < 14; i++) {
                     const vx = (i - 6.5) * 0.85;
                     dust(point.X + vx * 4, point.Y - 2, 159, vx, -1.8 - Math.random() * 2.2, 1.25, true);

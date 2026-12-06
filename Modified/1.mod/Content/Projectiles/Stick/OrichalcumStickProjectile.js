@@ -21,7 +21,7 @@ export class OrichalcumStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 92;             // + petals
+    TapDPS = 114;             // + petals
     HeavyDPSMult = 1.7;      // + bloom
     BaseKnockback = 4.5;
     SizeScale = 1.2;
@@ -38,11 +38,11 @@ export class OrichalcumStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 10; HeavyRecovery = 14;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 3;
 
-    PetalShare = 0.28;       // each petal = 28% of the attack that called it
+    PetalShare = 0.36;       // each petal = 28% of the attack that called it
     WidePetalShare = 0.2;    // wide swing: 2 petals at 20%
     PetalCooldown = 15;
-    BloomShare = 0.35;       // bloom blast
-    BloomPetalShare = 0.1;   // each of the 8 spiral petals
+    BloomShare = 0.55;       // bloom blast
+    BloomPetalShare = 0.2;   // each of the 8 spiral petals
     Colors = [[200, 50, 170], [255, 130, 220], [255, 235, 250]];
 
     chargePose(proj, player, aim, pull) {

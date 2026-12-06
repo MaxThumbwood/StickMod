@@ -16,12 +16,13 @@ const V = { Jab: 0, Jab2: 1, Sweep: 2 };
 // ---- Stealth (per player, 0..1): standing still with the stick out builds it; attacking spends it ----
 const still = new Map();       // player -> tick the player last moved / attacked
 const stealthLock = new Map(); // proj -> stealth spent by this attack
-export const STEALTH_DELAY = 30, STEALTH_BUILD = 90, STEALTH_BONUS = 0.45;
+export const STEALTH_DELAY = 10, STEALTH_BUILD = 36, STEALTH_BONUS = 0.65;
 export function trackStealth(player) {
     const now = Number(Main.GameUpdateCount);
-    const moving = Math.abs(player.velocity.X) > 0.4 || Math.abs(player.velocity.Y) > 0.4;
+    // Allow slow strafing/hovering without wiping stealth, making Ambush practical in boss fights!
+    const fastMove = Math.hypot(player.velocity.X, player.velocity.Y) > 2.6;
     const s = still.get(player.whoAmI);
-    if (s === undefined || moving || now < s) still.set(player.whoAmI, now);
+    if (s === undefined || fastMove || now < s) still.set(player.whoAmI, now);
 }
 export function stealthOf(player) {
     const s = still.get(player.whoAmI), now = Number(Main.GameUpdateCount);
@@ -30,46 +31,34 @@ export function stealthOf(player) {
 }
 function spendStealth(player) { still.set(player.whoAmI, Number(Main.GameUpdateCount)); }
 
-// ---- Mushrooms growing on the shaft (per player, 0..8). They wilt one by one after 5s without a hit ----
+// ---- Mushrooms growing on the shaft (per player, 0..8). They wilt one by one after 6s without a hit ----
 export const SHROOM_MAX = 8;
 const shrooms = new Map(); // player -> { n, last }
 export function shroomsOf(player) {
     const g = shrooms.get(player.whoAmI);
     if (!g) return 0;
     const idle = Number(Main.GameUpdateCount) - g.last;
-    if (idle < 300 || idle < 0) return g.n;
-    return Math.max(0, g.n - Math.floor((idle - 300) / 40) - 1);
+    if (idle < 360 || idle < 0) return g.n;
+    return Math.max(0, g.n - Math.floor((idle - 360) / 45) - 1);
 }
 function setShrooms(player, n) { shrooms.set(player.whoAmI, { n: Math.max(0, Math.min(SHROOM_MAX, n)), last: Number(Main.GameUpdateCount) }); }
-// where mushroom i sits on the shaft (along: -0.5 butt .. 0.5 tip) and which side
 function shroomSpot(i) { return { along: -0.3 + 0.62 * ((i * 5) % SHROOM_MAX) / (SHROOM_MAX - 1), side: i % 2 ? 1 : -1 }; }
 
-// Shroomite Stick - crafted from Shroomite Bars. A dark shroomite rod with glowing blue seams.
-//  STEALTH: standing still with it out builds Stealth over 2s; your next attack spends it for up to +45%
-//           damage (the seams glow brighter as it builds).
-//  MUSHROOMS: every hit grows a glowing mushroom on the shaft (up to 8; an Ambush - a full-Stealth
-//           hit - grows 3). They wilt after 5s without a hit.
-//  Tap combo: Jab -> Jab -> Fungal Sweep.
-//  Twirl "Spore Trail": the twirling stick sheds a mushroom every 1/4s that hangs in the air and pops
-//           (each one costs a mushroom off the shaft; with none it just puffs spores).
-//  Wide "Spore Cloud": the swing shakes out lingering spores that hurt anything drifting through them.
-//  Heavy "Shroom Volley": the slam flicks every mushroom off the shaft at once - they fly out as spinning
-//           shroomite rounds - and if it hits the floor a ripple of mushrooms sprouts along it.
 export class ShroomiteStickProjectile extends ComboStickProjectile {
     constructor() {
         super();
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 185;
-    WideDPSMult = 1.0;       // + spores
-    HeavyDPSMult = 1.3;      // + volley / ripple
-    SpinDPSMult = 0.9;       // + shed mushrooms
-    BaseKnockback = 5;
-    SizeScale = 1.2;
+    TapDPS = 275;
+    WideDPSMult = 1.3;
+    HeavyDPSMult = 1.8;
+    SpinDPSMult = 1.1;
+    BaseKnockback = 5.5;
+    SizeScale = 1.22;
     Bend = 0.5;
-    WideScale = 1.2;
-    HeavyScale = 1.3;
+    WideScale = 1.22;
+    HeavyScale = 1.32;
 
     Moves = [
         { s: StickState.Stab, v: V.Jab },
@@ -79,18 +68,18 @@ export class ShroomiteStickProjectile extends ComboStickProjectile {
     Combo = this.Moves.map(m => m.s);
     ComboResetTicks = 50;
     StabTime = 11; StabReach = 40;
-    SwingTime = 17; SwingArc = 2.8;
+    SwingTime = 16; SwingArc = 2.8;
     WideTime = 24; WideArc = 4.0;
-    HeavyTime = 30; HeavyArc = 4.2;
-    SpinSpeed = 0.36;
-    StabRecovery = 5; SwingRecovery = 8; WideRecovery = 11; HeavyRecovery = 15;
+    HeavyTime = 28; HeavyArc = 4.2;
+    SpinSpeed = 0.38;
+    StabRecovery = 5; SwingRecovery = 7; WideRecovery = 10; HeavyRecovery = 13;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 0;
     HeavyHitFrom = 0.3;
 
-    SporeShare = 0.1;        // each spore hit, every 1/3s (x wide hit)
-    ShedShare = 0.3;         // each shed mushroom pop (x twirl hit)
-    RoundShare = 0.22;       // each shroomite round (x heavy hit)
-    RippleShare = 0.25;      // each of the 8 floor mushrooms (x heavy hit)
+    SporeShare = 0.24;
+    ShedShare = 0.44;
+    RoundShare = 0.38;
+    RippleShare = 0.42;
     Colors = [[30, 60, 200], [80, 150, 255], [210, 235, 255]];
 
     once(proj, tag) {

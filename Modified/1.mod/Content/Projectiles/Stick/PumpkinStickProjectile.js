@@ -43,9 +43,9 @@ export class PumpkinStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 195;
-    WideDPSMult = 1.05;      // + scythe wave
-    HeavyDPSMult = 1.35;     // + pumpkins
+    TapDPS = 355;
+    WideDPSMult = 1.35;      // + scythe wave
+    HeavyDPSMult = 1.85;     // + pumpkins
     SpinDPSMult = 1.0;
     BaseKnockback = 6;
     SizeScale = 1.2;
@@ -72,8 +72,8 @@ export class PumpkinStickProjectile extends ComboStickProjectile {
     BladeReach = 0.12;       // +12% length with the blade open
     ReapBelow = 0.2;         // harvest threshold (life fraction)
     ReapCap = 12;            // a harvest finishes for at most 12x the hit
-    ScytheShare = 0.45;      // scythe wave hit (x wide hit)
-    BountyShare = 0.28;      // each falling jack-o'-lantern (x heavy hit)
+    ScytheShare = 0.62;      // scythe wave hit (x wide hit)
+    BountyShare = 0.44;      // each falling jack-o'-lantern (x heavy hit)
     Colors = [[230, 90, 10], [255, 170, 40], [255, 240, 170]];
 
     once(proj, tag) {

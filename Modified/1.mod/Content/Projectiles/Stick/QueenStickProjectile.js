@@ -29,8 +29,8 @@ export class QueenStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 92;             // + slimelings
-    HeavyDPSMult = 1.6;      // + slam & gel waves
+    TapDPS = 122;             // + slimelings
+    HeavyDPSMult = 1.85;      // + slam & gel waves
     BaseKnockback = 6;
     SizeScale = 1.2;
     Bend = 1.1;              // gel-coated and wobbly
@@ -46,12 +46,12 @@ export class QueenStickProjectile extends StickProjectile {
     StabRecovery = 5; SwingRecovery = 7; WideRecovery = 11; HeavyRecovery = 14;
     BodyLean = 1; LungeSpeed = 3; HeavyHop = 0;   // the slam does its own jump
 
-    SlimeShare = 0.25;       // each slimeling touch
+    SlimeShare = 0.36;       // each slimeling touch
     SlimeCooldown = 40;
-    SpikeShare = 0.14;
+    SpikeShare = 0.24;
     SpikeRelease = 0.5;
-    SlamShare = 0.4;
-    WaveShare = 0.35;
+    SlamShare = 0.62;
+    WaveShare = 0.52;
     Colors = [[150, 90, 230], [255, 140, 230], [190, 235, 255]];
 
     chargePose(proj, player, aim, pull) {

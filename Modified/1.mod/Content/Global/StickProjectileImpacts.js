@@ -4,6 +4,7 @@ import { ModProjectile } from './../../TL/ModProjectile.js';
 import { ProjAI } from './../../TL/ProjAI.js';
 import { sparkle, spawnFlash } from './../Sticks/StickFX.js';
 import { dust, sound, registerStrikeHitFX } from './../Sticks/StickKit.js';
+import { ImpactMode } from './../Projectiles/Stick/StickFlash.js';
 
 const { Color } = Modules;
 const { Main } = Terraria;
@@ -15,32 +16,32 @@ const MAX_FLASH_PER_TICK = 4;
 let flashTick = -1;
 let flashCount = 0;
 
-function tryFlash(proj, x, y, size, mode, pal) {
+function tryFlash(proj, x, y, size, mode, pal, rot = 0) {
     if (Main.netMode === 2 || !proj) return;
-    // Hostile boss projectiles still belong to Main.myPlayer in single-player;
-    // friendly projectiles spawn flashes on the owning client only.
     if (proj.friendly && proj.owner !== Main.myPlayer) return;
     const t = Number(Main.GameUpdateCount);
     if (t !== flashTick) { flashTick = t; flashCount = 0; }
     if (flashCount >= MAX_FLASH_PER_TICK) return;
     flashCount++;
-    spawnFlash(proj, x, y, size, mode, pal);
+    spawnFlash(proj, x, y, size, mode, pal, rot);
 }
 
-// Thematic impact profiles for StickMod projectiles.
-// Fields:
-//   d: [primaryDustId, secondaryDustId]
-//   c: [r, g, b] sparkle tint
-//   p: StickFlash palette index (0..29)
-//   ks: block/kill impact SoundID (null = silent / projectile already plays sound)
-//   hs: optional enemy hit SoundID (null = let Terraria NPCHit sound lead)
-//   kf: spawn StickFlash ring on wall/early kill (default true)
-//   hf: spawn StickFlash flare on enemy/player hit (default true)
-//   kd: extra dust count on kill (0 if projectile already emits plenty of kill dust)
-//   hd: extra dust count on hit (0 if projectile already emits plenty of hit dust)
-//   sz: base flash radius in px (default 26)
-//   skipExpiry: if true, don't burst when timeLeft <= 0 (e.g. short trail echoes)
 const PROFILES = {
+    // ---- Missing / Boss Drop Side Projectiles ----
+    GobWeaponProj:      { d: [228, 60],   c: [255, 224, 112], p: 38, hm: ImpactMode.SlashArc,       gm: ImpactMode.MetalSpark,     ks: SoundID.Tink, kd: 8, hd: 7, sz: 30 },
+    EaPlayerSlash:      { d: [60, 228],   c: [255, 68, 96],   p: 38, hm: ImpactMode.SlashArc,       gm: ImpactMode.VoidRift,       ks: null,         kd: 9, hd: 8, sz: 36 },
+    EaPlayerBeam:       { d: [60, 228],   c: [255, 60, 92],   p: 38, hm: ImpactMode.VoidRift,       gm: ImpactMode.ShockCrater,    ks: null,         kd: 0, hd: 6, sz: 36, skipExpiry: true },
+    FnfSoundNote:       { d: [226, 242],  c: [100, 245, 255], p: 39, hm: ImpactMode.LightningFork,  gm: ImpactMode.ShockCrater,    ks: null,         kd: 8, hd: 7, sz: 28 },
+    MonkeyElementBolt:  { d: [159, 135],  c: [255, 220, 120], p: 3,  hm: ImpactMode.ShockCrater,    gm: ImpactMode.SandSplash,     ks: null,         kd: 8, hd: 7, sz: 32 },
+    MoonHealingBeam:    { d: [242, 57],   c: [255, 185, 235], p: 7,  hm: ImpactMode.HolyStar,       gm: ImpactMode.HolyStar,       ks: null,         kd: 0, hd: 5, sz: 30, skipExpiry: true },
+    AdamantiteFissure:  { d: [50, 60],    c: [255, 95, 135],  p: 41, hm: ImpactMode.ShockCrater,    gm: ImpactMode.ShockCrater,    ks: null,         kd: 0, hd: 7, sz: 32, skipExpiry: true },
+    ChloroVine:         { d: [75, 44],    c: [110, 250, 95],  p: 8,  hm: ImpactMode.OrganicSplat,   gm: ImpactMode.OrganicSplat,   ks: null,         kd: 6, hd: 6, sz: 26 },
+    CobaltWake:         { d: [48, 172],   c: [95, 180, 255],  p: 11, hm: ImpactMode.SlashArc,       gm: ImpactMode.MetalSpark,     ks: null,         kd: 5, hd: 6, sz: 26, skipExpiry: true },
+    LightBrand:         { d: [57, 228],   c: [255, 238, 120], p: 5,  hm: ImpactMode.HolyStar,       gm: ImpactMode.HolyStar,       ks: null,         kd: 6, hd: 7, sz: 28 },
+    MythrilLink:        { d: [49, 107],   c: [100, 245, 215], p: 27, hm: ImpactMode.CrystalShatter, gm: ImpactMode.CrystalShatter, ks: null,         kd: 6, hd: 6, sz: 26 },
+    TideBubble:         { d: [172, 33],   c: [110, 230, 255], p: 35, hm: ImpactMode.SandSplash,     gm: ImpactMode.SandSplash,     ks: null,         kd: 8, hd: 6, sz: 28 },
+    TitaniumBarrier:    { d: [146, 63],   c: [225, 235, 250], p: 31, hm: ImpactMode.CrystalShatter, gm: ImpactMode.MetalSpark,     ks: null,         kd: 0, hd: 6, sz: 26, skipExpiry: true },
+    YinSeal:            { d: [27, 54],    c: [170, 95, 255],  p: 0,  hm: ImpactMode.VoidRift,       gm: ImpactMode.VoidRift,       ks: null,         kd: 6, hd: 6, sz: 28 },
     // ---- Pre-Hardmode & Early Sticks ----
     GrassLeafBlade:     { d: [3, 61],     c: [120, 235, 95],  p: 8,  ks: SoundID.Grass,  kd: 9,  hd: 7,  sz: 24 },
     FemurBone:          { d: [26, 31],    c: [235, 225, 195], p: 23, ks: SoundID.Dig,    kd: 6,  hd: 7,  sz: 24 },
@@ -228,6 +229,30 @@ function emitDirectionalBurst(x, y, baseAngle, spread, count, dusts, col, speed,
     }
 }
 
+function modeForPalette(p, isGround) {
+    switch (p) {
+        case 0: case 6: case 20: case 28: return isGround ? ImpactMode.VoidRift : ImpactMode.VoidRift;
+        case 1: return ImpactMode.OrganicSplat;
+        case 2: case 10: case 23: case 29: return ImpactMode.SpectralWisp;
+        case 3: case 8: case 9: case 19: return ImpactMode.OrganicSplat;
+        case 4: case 22: return isGround ? ImpactMode.ShockCrater : ImpactMode.MetalSpark;
+        case 5: case 7: case 15: return isGround ? ImpactMode.CrystalShatter : ImpactMode.HolyStar;
+        case 11: case 33: case 34: return isGround ? ImpactMode.FrostCrack : ImpactMode.CrystalShatter;
+        case 12: case 17: case 26: return isGround ? ImpactMode.ShockCrater : ImpactMode.PlasmaBurn;
+        case 13: case 25: return ImpactMode.ShockCrater;
+        case 14: case 24: case 27: return ImpactMode.LightningFork;
+        case 16: return isGround ? ImpactMode.FrostCrack : ImpactMode.CrystalShatter;
+        case 18: return ImpactMode.RunicSeal;
+        case 21: return isGround ? ImpactMode.ShockCrater : ImpactMode.SlashArc;
+        case 30: case 37: return ImpactMode.WoodChips;
+        case 31: case 32: return ImpactMode.MetalSpark;
+        case 35: case 36: return ImpactMode.SandSplash;
+        case 38: return isGround ? ImpactMode.VoidRift : ImpactMode.SlashArc;
+        case 39: return ImpactMode.LightningFork;
+        default: return isGround ? ImpactMode.MetalSpark : ImpactMode.SlashArc;
+    }
+}
+
 function emitHitImpact(proj, target) {
     if (Main.netMode === 2 || !proj || !target) return;
     const cfg = getProfile(proj);
@@ -241,15 +266,14 @@ function emitHitImpact(proj, target) {
     const strikeAngle = sp > 0.5 ? Math.atan2(vy, vx) : Math.atan2(tc.Y - pc.Y, tc.X - pc.X);
 
     if (cfg.hd > 0) {
-        // Directional strike sparks + perpendicular slash spray
         emitDirectionalBurst(hx, hy, strikeAngle, 1.85, cfg.hd, cfg.d, cfg.c, 4.2, 1.1, 2);
     } else {
-        // Projectile already spawns hit dust; add crisp star glint accent
         sparkle(hx, hy, Color.new(cfg.c[0], cfg.c[1], cfg.c[2], 0), 0.95, Math.cos(strikeAngle) * 2, Math.sin(strikeAngle) * 2, 18);
     }
 
     if (cfg.hf !== false) {
-        tryFlash(proj, hx, hy, Math.round((cfg.sz || 26) * 0.92), 2, cfg.p);
+        const hitMode = cfg.hm ?? modeForPalette(cfg.p, false);
+        tryFlash(proj, hx, hy, Math.round((cfg.sz || 26) * 0.96), hitMode, cfg.p, strikeAngle);
     }
     if (cfg.hs !== null && cfg.hs !== undefined) {
         sound(cfg.hs, hx, hy, 0.38, 0.1, 0.15);
@@ -259,7 +283,6 @@ function emitHitImpact(proj, target) {
 export class StickProjectileImpacts extends GlobalProjectile {
     constructor() {
         super();
-        // Wire manual strikeLine / strikeCircle hits (Cogsaw, PhasebladeThrown, ReimuBarrier, etc.)
         registerStrikeHitFX((src, npc) => emitHitImpact(src, npc));
     }
 
@@ -282,20 +305,17 @@ export class StickProjectileImpacts extends GlobalProjectile {
 
         if (!hitBlockOrEarly) {
             if (cfg.skipExpiry) return;
-            // Gentle radial dissipation puff when expiring naturally in midair
             const count = Math.max(4, Math.min(8, cfg.kd || 5));
             emitDirectionalBurst(c.X, c.Y, 0, Math.PI * 2, count, cfg.d, cfg.c, 2.2, 0.95, 2);
             return;
         }
 
-        // Wall / solid impact or terminal pierce hit:
-        // Rebound sparks bounce backwards off the wall along -velocity, plus an expanding StickFlash ring!
+        // Wall / solid impact or terminal pierce hit: directional themed rebound + bespoke block impact!
         const reboundAngle = sp > 0.5 ? Math.atan2(-vy, -vx) : 0;
         const spread = sp > 0.5 ? 2.1 : Math.PI * 2;
         if (cfg.kd > 0) {
-            emitDirectionalBurst(c.X, c.Y, reboundAngle, spread, cfg.kd, cfg.d, cfg.c, 3.8, 1.15, 3);
+            emitDirectionalBurst(c.X, c.Y, reboundAngle, spread, cfg.kd, cfg.d, cfg.c, 3.8, 1.15, 2);
         } else {
-            // Even when projectile already drops its own OnKill dust, add crisp sparkle glints
             const sc = Color.new(cfg.c[0], cfg.c[1], cfg.c[2], 0);
             for (let i = 0; i < 2; i++) {
                 const a = reboundAngle + (Math.random() - 0.5) * spread;
@@ -304,8 +324,8 @@ export class StickProjectileImpacts extends GlobalProjectile {
         }
 
         if (cfg.kf !== false) {
-            // Mode 1 = crisp expanding shockwave ring on wall/block impact!
-            tryFlash(proj, c.X, c.Y, cfg.sz || 26, 1, cfg.p);
+            const groundMode = cfg.gm ?? modeForPalette(cfg.p, true);
+            tryFlash(proj, c.X, c.Y, cfg.sz || 26, groundMode, cfg.p, reboundAngle);
         }
 
         if (cfg.ks !== null && cfg.ks !== undefined) {

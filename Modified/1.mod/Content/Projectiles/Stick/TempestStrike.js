@@ -1,5 +1,5 @@
 import { Terraria, Modules } from './../../../TL/ModImports.js';
-import { KitProj, dust, light, sound, buff } from './../../Sticks/StickKit.js';
+import { KitProj, dust, light, sound, buff, strikeLine } from './../../Sticks/StickKit.js';
 import { solidAt } from './../../Sticks/StickPhysics.js';
 import { drawFX, drawGlow, fxTexture, glow } from './../../Sticks/StickFX.js';
 
@@ -10,7 +10,7 @@ const BOLT_H = 560, BOLT_LIFE = 16;
 const bolts = new Map(); // proj -> jagged points (x offsets)
 
 // Tempest Stick. ai1 = 0 Thunderhead lightning bolt: strikes the spot it's spawned on from the sky after
-//   ai0 ticks, hitting everything in its column (and a small blast where it lands).
+//   ai0 ticks, hitting everything in its 560px column via manual strikeLine (plus ground blast).
 // ai1 = 1 hailstone: a little ice ball with gravity (Frostbite), shatters on walls.
 export class TempestStrike extends KitProj {
     Size = 10; Life = 60; Cooldown = -1;
@@ -36,23 +36,23 @@ export class TempestStrike extends KitProj {
         proj.velocity = Vector2.new(0, 0);
         const t = this.strikeAge(proj);
         if (t === 0) {
+            const x = proj.Center.X, y = proj.Center.Y;
             const pts = [];
             for (let i = 0; i <= 14; i++) pts.push(i === 14 ? 0 : Rand.NextFloat(-18, 18) * (i / 14 + 0.3));
             bolts.set(proj.whoAmI, pts);
-            sound(SoundID.Item122, proj.Center.X, proj.Center.Y, 0.8, -0.1, 0.3);
-            sound(SoundID.Item14, proj.Center.X, proj.Center.Y, 0.6, 0.3, 0.2);
-            this.blast(proj, proj.Center.X, proj.Center.Y, 80, Math.round(proj.damage * 0.4), 4, 35);
-            for (let i = 0; i < 12; i++) dust(proj.Center.X, proj.Center.Y, 226, Rand.NextFloat(-5, 5), Rand.NextFloat(-6, 1), 1.3);
+            sound(SoundID.Item122, x, y, 0.8, -0.1, 0.3);
+            sound(SoundID.Item14, x, y, 0.6, 0.3, 0.2);
+            // Full 560px sky-to-ground lightning column via manual strikeLine!
+            if (proj.owner === Main.myPlayer) {
+                strikeLine(proj, [{ X: x, Y: y - BOLT_H }, { X: x, Y: y + 20 }], 26, proj.damage, 5, new Set(),
+                    (npc) => buff(npc, BuffID.Electrified, 180), 0, true);
+            }
+            this.blast(proj, x, y, 80, Math.round(proj.damage * 0.4), 4, 35);
+            for (let i = 0; i < 12; i++) dust(x, y, 226, Rand.NextFloat(-5, 5), Rand.NextFloat(-6, 1), 1.3);
         }
-        proj.friendly = t >= 0 && t < 4;
+        proj.friendly = false;
         if (t >= 0) light(proj.Center.X, proj.Center.Y - 100, 0.8, 0.9, 1.2);
         else if (age % 3 === 0) dust(proj.Center.X + Rand.NextFloat(-20, 20), proj.Center.Y, 16, 0, -1, 1);
-    }
-
-    Colliding(proj, myRect, targetRect) {
-        if (this.mode(proj) !== 0) return null;
-        const x = proj.Center.X, y = proj.Center.Y;
-        return targetRect.X < x + 22 && targetRect.X + targetRect.Width > x - 22 && targetRect.Y < y + 20 && targetRect.Y + targetRect.Height > y - BOLT_H;
     }
 
     OnHitNPC(proj, npc) {

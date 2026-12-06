@@ -99,7 +99,7 @@ function fireRandomGateVolley(npc, player, count, crimson = false) {
         const py = c.Y - 12 + frac * 175 + (Math.random() - 0.5) * 14;
         const aim = Math.atan2(player.Center.Y - py, player.Center.X - px) + (Math.random() - 0.5) * 0.14;
         const wIdx = Math.floor(Math.random() * GOB_WEAPONS.length);
-        spawnGilGatePortal(px, py, aim, wIdx, 18 + i * 5, crimson, crimson ? 64 : 56);
+        spawnGilGatePortal(px, py, aim, wIdx, 18 + i * 5, crimson, crimson ? 260 : 240);
     }
     sound(SoundID.Item29, c.X, c.Y, 0.55, 0.25, 0.08);
 }
@@ -112,7 +112,7 @@ function fireTreasuryRain(player, count) {
         const ry = py - 245 - Math.random() * 45;
         const aim = Math.PI * 0.5 + (Math.random() - 0.5) * 0.18;
         const wIdx = Math.floor(Math.random() * GOB_WEAPONS.length);
-        spawnGilGatePortal(rx, ry, aim, wIdx, 20 + i * 4, false, 56);
+        spawnGilGatePortal(rx, ry, aim, wIdx, 20 + i * 4, false, 240);
     }
     sound(SoundID.Item8, px, py - 180, 0.55, 0.15, 0.1);
 }
@@ -123,7 +123,7 @@ function fireEnkiduChains(player, count = 2) {
         const a = Math.random() * Math.PI * 2;
         const x0 = px - Math.cos(a) * 330;
         const y0 = py - Math.sin(a) * 330;
-        spawnGilEnkiduChain(x0, y0, a, 680, 62);
+        spawnGilEnkiduChain(x0, y0, a, 680, 255);
     }
 }
 
@@ -136,7 +136,7 @@ function fireEncirclingGateCage(player, count = 9) {
         const gy = py + Math.sin(a) * 185;
         const aim = Math.atan2(py - gy, px - gx);
         const wIdx = Math.floor(Math.random() * GOB_WEAPONS.length);
-        spawnGilGatePortal(gx, gy, aim, wIdx, 26 + i * 3, i % 3 === 0, 62);
+        spawnGilGatePortal(gx, gy, aim, wIdx, 26 + i * 3, i % 3 === 0, 255);
     }
     sound(SoundID.Item29, px, py, 0.72, 0.15, 0.05);
 }
@@ -147,7 +147,7 @@ function fireEaSlashWaves(npc, player, count = 5) {
     const aim = Math.atan2(player.Center.Y - hand.y, player.Center.X - hand.x);
     for (let i = 0; i < count; i++) {
         const off = (i - (count - 1) * 0.5) * 0.22;
-        spawnGilCrescent(hand.x, hand.y, aim + off, 9.2, 64);
+        spawnGilCrescent(hand.x, hand.y, aim + off, 9.2, 265);
     }
     spawnGilImpact(hand.x, hand.y, 92, [255, 34, 70], 11, true);
     spawnGilSliceLine(hand.x, hand.y, aim, 520, 8, [255, 40, 76], 13);
@@ -160,7 +160,7 @@ function firePhase2RedNodeCluster(player) {
     for (let i = 0; i < 4; i++) {
         const a = base + (i / 4) * Math.PI * 2;
         const r = 95 + (i % 2) * 58;
-        spawnGilBombNode(px + Math.cos(a) * r, py + Math.sin(a) * r * 0.78, 56 + i * 8, 68);
+        spawnGilBombNode(px + Math.cos(a) * r, py + Math.sin(a) * r * 0.78, 56 + i * 8, 275);
     }
     sound(SoundID.Item29, px, py, 0.68, -0.25, 0.05);
 }
@@ -222,8 +222,9 @@ export class GilgameshBoss extends ModNPC {
     }
 
     CheckDead(npc) {
+        if (npc.life > 0) return true;
         const s = getGilState();
-        // NEVER let burst DPS skip the 30% HP IMMUNE Enuma Elish Climax!
+        // NEVER let burst DPS skip the 30% HP IMMUNE climax!
         if (s.active && s.stage !== 'victory' && !(s.stage === 'enuma' && s.enumaTicksLeft <= 0)) {
             const lockHp = Math.max(1, Math.floor(npc.lifeMax * 0.30));
             npc.life = lockHp;
@@ -244,7 +245,7 @@ export class GilgameshBoss extends ModNPC {
         spawnGilRing(c.X, c.Y, 22, 260, [255, 42, 76], 28);
         spawnGilFlipbook('VfxExplosionSheet', c.X, c.Y, 175, [255, 214, 92], 26, 0, 0, true);
         endGilSession(true);
-        gilChat('[Gilgamesh] "Hmph... to endure Enuma Elish itself. Take Ea, and remember the King of Heroes!"', 255, 222, 102);
+        gilChat('[Tyrant King] "Hmph... to endure World Sunder itself. Take my Sovereign Rupture Blade, and remember your ruler!"', 255, 222, 102);
     }
 
     PreDraw(npc, spriteBatch, screenPosition, drawColor) {
@@ -470,8 +471,8 @@ export class GilgameshBoss extends ModNPC {
                 spawnGilRing(riftX, riftY, 14, 220, [255, 32, 72], 26);
                 spawnGilArcBurst(riftX, riftY, 130, [255, 36, 72], 18);
                 spawnGilFlipbook('VfxSmokeSheet', riftX, riftY, 112, [88, 68, 92], 44, -0.5, -0.4, false);
-                s.subtitleSpeaker = 'GILGAMESH';
-                s.subtitleText = 'Behold Ea! Let us see if a mongrel can endure the King\'s treasury!';
+                s.subtitleSpeaker = 'TYRANT KING';
+                s.subtitleText = 'Behold my Sovereign Rupture Blade! Let us see if you can survive the Vault of Relics!';
                 s.subtitleTicks = 180;
             }
             m.frame = 8 + (Math.floor(m.age / 6) % 4);
@@ -497,7 +498,7 @@ export class GilgameshBoss extends ModNPC {
         const hpFrac = npc.life / Math.max(1, npc.lifeMax);
 
         // ============================================================
-        // CHECK 30% HP THRESHOLD -> TRIGGER IMMUNE ENUMA ELISH CHANT!
+        // CHECK 30% HP THRESHOLD -> TRIGGER IMMUNE WORLD SUNDER CHANT!
         // ============================================================
         if ((m.stage === 'phase1' || m.stage === 'phase2' || m.stage === 'phase2_surge') && hpFrac <= 0.30) {
             npc.life = Math.max(1, Math.floor(npc.lifeMax * 0.30));
@@ -516,12 +517,12 @@ export class GilgameshBoss extends ModNPC {
             initGilRedNodes(c.X, c.Y - 30, 12, 108);
             bossCameraShake(c, 8, 16);
             sound(SoundID.Item29, c.X, c.Y, 1.0, -0.3, 0);
-            gilChat('[Gilgamesh] 30% HP - Gilgamesh is IMMUNE! Prepare to endure ENUMA ELISH!', 255, 68, 92);
+            gilChat('[Tyrant King] 30% HP - Tyrant King is IMMUNE! Prepare to endure WORLD SUNDER!', 255, 68, 92);
             return;
         }
 
         // ============================================================
-        // STAGE 2: PHASE 1 (100% -> 65% HP) — GATE OF BABYLON
+        // STAGE 2: PHASE 1 (100% -> 65% HP) — VAULT OF RELICS
         // ============================================================
         if (m.stage === 'phase1') {
             if (hpFrac <= 0.65) {
@@ -538,8 +539,8 @@ export class GilgameshBoss extends ModNPC {
                 spawnGilImpact(c.X, c.Y - 10, 150, [255, 212, 94], 12, true);
                 spawnGilRing(c.X, c.Y, 16, 210, [255, 212, 94], 24);
                 sound(SoundID.Item74, c.X, c.Y, 0.95, 0.05, 0);
-                s.subtitleSpeaker = 'GILGAMESH';
-                s.subtitleText = 'Impressive for a mongrel... Then witness the true awakening of my treasury!';
+                s.subtitleSpeaker = 'TYRANT KING';
+                s.subtitleText = 'Impressive defiance... Then witness the true awakening of my Vault!';
                 s.subtitleTicks = 180;
                 return;
             }
@@ -727,14 +728,14 @@ export class GilgameshBoss extends ModNPC {
                 s.flashRgb = [255, 36, 72];
                 bossCameraShake(c, 12, 22);
                 const aim = Math.atan2(player.Center.Y - c.Y, player.Center.X - c.X);
-                startGilEnumaBeam(aim - 0.58, 1, 1.35, 64, 30, 102, 92);
-                gilChat('[Gilgamesh] ENUMA ELISH! Avoid the Sword of Rupture for 14 seconds to win!', 255, 76, 98);
+                startGilEnumaBeam(aim - 0.58, 1, 1.35, 64, 30, 102, 320);
+                gilChat('[Tyrant King] WORLD SUNDER! Endure the Rupture Scepter for 14 seconds to win!', 255, 76, 98);
             }
             return;
         }
 
         // ============================================================
-        // STAGE 4B: ENUMA ELISH CLIMAX — IMMUNE, AVOID UNTIL 0.0s TO WIN!
+        // STAGE 4B: WORLD SUNDER CLIMAX — IMMUNE, AVOID UNTIL 0.0s TO WIN!
         // ============================================================
         if (m.stage === 'enuma') {
             npc.life = Math.max(1, Math.floor(npc.lifeMax * 0.30));
@@ -746,12 +747,12 @@ export class GilgameshBoss extends ModNPC {
             s.vignetteAlpha = 0.86;
             npc.direction = player.Center.X >= c.X ? 1 : -1;
 
-            // Hover menacingly near upper arena center while sweeping Enuma Elish!
+            // Hover menacingly near upper arena center while sweeping World Sunder!
             const tx = m.anchorX + Math.sin(m.clock * 0.012) * 120;
             const ty = m.anchorY + Math.cos(m.clock * 0.018) * 28;
             moveSmooth(npc, tx, ty, 6.5, 14);
 
-            // Keep Red Nodes swirling around Gilgamesh
+            // Keep Red Nodes swirling around Tyrant King
             for (let i = 0; i < s.redNodes.length; i++) {
                 const n = s.redNodes[i];
                 n.baseA += n.orbitSpd * 4.5;
@@ -762,18 +763,18 @@ export class GilgameshBoss extends ModNPC {
             // Countdown survival timer!
             if (s.enumaTicksLeft > 0) s.enumaTicksLeft--;
 
-            // Launch sweeping Enuma Elish beams + secondary Spatial Rifts on dramatic beats!
+            // Launch sweeping beams + secondary Spatial Rifts on dramatic beats!
             if (!s.enumaBeam && s.enumaTicksLeft > 90) {
                 m.enumaBeat++;
                 const aim = Math.atan2(player.Center.Y - c.Y, player.Center.X - c.X);
                 const dir = (m.enumaBeat % 2 === 0) ? 1 : -1;
-                startGilEnumaBeam(aim - dir * 0.62, dir, 1.42, 66, 34, 98, 92);
+                startGilEnumaBeam(aim - dir * 0.62, dir, 1.42, 66, 34, 98, 320);
             }
             if (m.clock % 115 === 55 && s.enumaTicksLeft > 60) {
                 const a = (Math.random() - 0.5) * 1.1;
                 const ox = player.Center.X - Math.cos(a) * 520;
                 const oy = player.Center.Y - Math.sin(a) * 520 + (Math.random() - 0.5) * 90;
-                spawnGilRift(ox, oy, a, 34, 40, 26, 78);
+                spawnGilRift(ox, oy, a, 34, 40, 26, 290);
             }
             if (m.clock % 88 === 20 && s.enumaTicksLeft > 60) {
                 const sx = player.Center.X + (Math.random() < 0.5 ? -1 : 1) * (150 + Math.random() * 140);

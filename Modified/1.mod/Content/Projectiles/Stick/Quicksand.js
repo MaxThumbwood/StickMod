@@ -1,7 +1,7 @@
 import { Terraria, Modules } from './../../../TL/ModImports.js';
 import { ModProjectile } from './../../../TL/ModProjectile.js';
 import { ProjAI } from './../../../TL/ProjAI.js';
-import { hostileNPCs } from './../../Sticks/StickProjectile.js';
+import { hostileNPCs, strikeNPC } from './../../Sticks/StickProjectile.js';
 import { movable } from './../../Sticks/StickPhysics.js';
 import { drawFX, drawGlow, fxTexture, glow, spawnBlast } from './../../Sticks/StickFX.js';
 import { addAbrasion, scourAbrasion } from './Abrasion.js';
@@ -9,29 +9,19 @@ import { addAbrasion, scourAbrasion } from './Abrasion.js';
 const { Effects, Rand, Vector2 } = Modules;
 const { Main } = Terraria;
 const { SoundID } = Terraria.ID;
-const LIFE = 150, EVERY = 15, RX = 72, RY = 36;
+const LIFE = 150, EVERY = 12, RX = 76, RY = 38;
 
-// Sirocco "Quicksand": a sinkhole. Enemies over it are dragged down and ground (proj.damage every 20 ticks,
-// +1 abrasion); at the end it swallows them for ai0 x (1 + 18% per abrasion stack), scouring the stacks away.
 export class Quicksand extends ModProjectile {
     constructor() { super(); this.Texture = 'Projectiles/Stick/' + this.constructor.name; }
     SetDefaults() {
         const p = this.Projectile;
-        p.width = RX * 2; p.height = RY * 2; p.friendly = true; p.melee = true; p.penetrate = -1; p.timeLeft = LIFE + 20;
+        p.width = RX * 2; p.height = RY * 2; p.friendly = false; p.melee = true; p.penetrate = -1; p.timeLeft = LIFE + 20;
         p.tileCollide = false; p.ignoreWater = true; p.aiStyle = 0;
-        p.usesLocalNPCImmunity = true; p.localNPCHitCooldown = EVERY;
     }
     inside(proj, n) {
         const c = proj.Center;
-        return n.position.X < c.X + RX && n.position.X + n.width > c.X - RX && n.position.Y < c.Y + RY && n.position.Y + n.height > c.Y - RY - 50;
+        return n.position.X < c.X + RX && n.position.X + n.width > c.X - RX && n.position.Y < c.Y + RY && n.position.Y + n.height > c.Y - RY - 54;
     }
-    // the grind: the game's own hit, every EVERY ticks, against the pit area (and a bit above it)
-    Colliding(proj, myRect, t) {
-        if (new ProjAI(proj, true)[0] > LIFE) return false;
-        const c = proj.Center;
-        return t.X < c.X + RX && t.X + t.Width > c.X - RX && t.Y < c.Y + RY && t.Y + t.Height > c.Y - RY - 50;
-    }
-    OnHitNPC(proj, npc) { addAbrasion(npc, 1); }
     AI(proj) {
         const ai = new ProjAI(proj), lai = new ProjAI(proj, true);
         lai[0] = lai[0] + 1;
@@ -43,19 +33,22 @@ export class Quicksand extends ModProjectile {
             const d = Terraria.Dust.NewDustPerfect(Vector2.new(c.X + Math.cos(a) * RX * r, c.Y + Math.sin(a) * RY * 0.4 * r), 32, Vector2.new(-Math.cos(a) * 1.5, -Math.sin(a) * 0.5), 0, Modules.Color.White, 1.1);
             d.noGravity = true;
         }
+        const doGrind = proj.owner === Main.myPlayer && age % EVERY === 1;
         for (const i of hostileNPCs()) {
             const n = Main.npc[i];
             if (!n || !n.active || n.dontTakeDamage || n.life <= 0 || !this.inside(proj, n)) continue;
             if (movable(n)) {
-                // dragged toward the middle and down
                 const dx = c.X - n.Center.X;
                 n.velocity = Vector2.new(n.velocity.X * 0.6 + Math.sign(dx) * Math.min(1.5, Math.abs(dx) * 0.05), Math.max(n.velocity.Y * 0.5, 0) + 0.4);
             }
+            if (doGrind) {
+                try { strikeNPC(player, n, proj.damage, 1, n.Center.X >= c.X ? 1 : -1, true); } catch (_) { }
+                addAbrasion(n, 1);
+            }
             if (proj.owner !== Main.myPlayer) continue;
             if (age === LIFE) {
-                // the swallow: a burst on each enemy, +18% per abrasion stack scoured
                 const k = scourAbrasion(n);
-                spawnBlast(proj, n.Center.X, n.Center.Y, Math.max(n.width, n.height) + 10, Math.max(1, Math.round(ai[0] * (1 + 0.18 * k))), 3, 21);
+                spawnBlast(proj, n.Center.X, n.Center.Y, Math.max(n.width, n.height) + 12, Math.max(1, Math.round(ai[0] * (1 + 0.22 * k))), 3, 21);
             }
         }
         if (age === LIFE && Main.netMode !== 2) {

@@ -44,13 +44,13 @@ function sound(type, volume, pitch) {
     try { if (SoundEngine) SoundEngine[SOUND](type, -1, -1, 1, volume, pitch); } catch (e) { }
 }
 function lineText() {
-    if (currentKind === 'reimu') return line === 0 ? local('Line1', "Another incident already? You're making quite a mess of the barrier.") : local('Line2', "Rules are rules - let's settle this with Spell Card Danmaku!");
-    if (currentKind === 'bf') return line === 0 ? local('Line1', 'Beep boop skdoo bep! Ready for Blammed (Hard)?') : local('Line2', 'Clear the whole chart with ZERO misses - or I am outta here!');
+    if (currentKind === 'reimu') return line === 0 ? local('Line1', "Another disturbance already? You're making quite a mess of the shrine barrier.") : local('Line2', "Rules are rules - let's settle this with a Spell Card Duel!");
+    if (currentKind === 'bf') return line === 0 ? local('Line1', 'Check one-two, mic live! Ready for Overdrive Beat (Hard)?') : local('Line2', 'Clear the whole chart with ZERO misses - or I am outta here!');
     if (currentKind === 'monkey') return line === 0 ? local('Line1', 'Heh! Sharp eyes, mortal - you saw right through my 72 Transformations!') : local('Line2', 'Come then! Show the Great Sage if you are worthy of Ruyi Jingu Bang!');
-    if (currentKind === 'nami') return line === 0 ? local('Line1', "I'm Nami, the navigator!") : local('Line2', 'Ready for a change in the weather?');
-    if (currentKind === 'wizard') return line === 0 ? local('Line1', 'A friendly duel, if you please.') : local('Line2', 'Show me the magic you have learned.');
-    if (currentKind === 'moon') return line === 0 ? local('Line1', "I'm Sailor Moon, guardian of love and justice!") : local('Line2', 'Show me the light in your heart!');
-    return line === 0 ? local('Line1', "Hey! I'm Goku. You look strong!") : local('Line2', "Let's see what your stick can do!");
+    if (currentKind === 'nami') return line === 0 ? local('Line1', "I'm the Tempest Navigator!") : local('Line2', 'Ready for a sudden shift in the weather?');
+    if (currentKind === 'wizard') return line === 0 ? local('Line1', 'A friendly arcane duel, if you please.') : local('Line2', 'Show me the magic you have mastered.');
+    if (currentKind === 'moon') return line === 0 ? local('Line1', "I'm the Lunar Guardian, champion of starlight!") : local('Line2', 'Show me the radiance in your heart!');
+    return line === 0 ? local('Line1', "Hey! I'm the Cloud Martialist. You look strong!") : local('Line2', "Let's see what your staff can do!");
 }
 function setupIntro(intro) {
     const kind = reimuIntro() === intro ? 'reimu' : boyfriendIntro() === intro ? 'bf' : monkeyBossIntro() === intro ? 'monkey' : namiIntro() === intro ? 'nami' : sailorIntro() === intro ? 'moon' : dumbledoreIntro() === intro ? 'wizard' : 'goku', key = kind + ':' + intro.id;
@@ -126,7 +126,7 @@ function drawBox() {
     const scale = Math.max(0.4, Math.min(0.8, (w - 40) / Math.max(1, current.length * 11)));
     const drawText = (s, px, py, col, sc) => Utils[draw](sb, font, s, px, py, col, black, Vector2.new(0, 0), sc);
     const nameCol = currentKind === 'reimu' ? Color.new(255, 92, 118, 255) : currentKind === 'bf' ? Color.new(85, 235, 255, 255) : currentKind === 'moon' ? Color.new(255, 155, 210, 255) : Color.new(255, 205, 92, 255);
-    drawText(local('Name', currentKind === 'reimu' ? 'REIMU HAKUREI' : currentKind === 'bf' ? 'BOYFRIEND' : currentKind === 'monkey' ? 'MONKEY KING' : currentKind === 'nami' ? 'NAMI' : currentKind === 'moon' ? 'SAILOR MOON' : currentKind === 'wizard' ? 'DUMBLEDORE' : 'KID GOKU'), x + 20, y + 12, nameCol, scale);
+    drawText(local('Name', currentKind === 'reimu' ? 'CRIMSON SHRINE MAIDEN' : currentKind === 'bf' ? 'BEATBOX RIVAL' : currentKind === 'monkey' ? 'MONKEY KING' : currentKind === 'nami' ? 'TEMPEST NAVIGATOR' : currentKind === 'moon' ? 'LUNAR GUARDIAN' : currentKind === 'wizard' ? 'GRAND ARCHMAGE' : 'CLOUD MARTIALIST'), x + 20, y + 12, nameCol, scale);
     drawText('* ' + current.slice(0, Math.floor(chars)), x + 20, y + 43, white, scale);
     drawText(local('Tap', 'Tap to continue'), x + 20, y + 80, Color.new(175, 175, 175, 255), Math.min(0.55, scale));
     return true;

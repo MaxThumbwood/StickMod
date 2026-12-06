@@ -493,25 +493,83 @@ function texHash(tex) {
     try { return Number(tex['int GetHashCode()']()) || 0; } catch (_) { return 0; }
 }
 
-/**
- * Marks which layers in DrawDataCache[0..count-1] are leg/shoe layers.
- * In LegacyPlayerRenderer.DrawPlayer_UseNormalLayers:
- *   - 01_BackHair (40x1120) runs BEFORE any composite torso/arm sheet (tex.Width > 40)
- *   - 12_Skin adds composite torso/back-arm (tex.Width > 40), then bottom-skin legs (40x1120)
- *   - 13_Leggings & 14_Shoes add pants/armor-legs/shoes (40x1120)
- *   - 17_Torso adds composite undershirt/shirt/armor-body (tex.Width > 40)
- *   - 21_Head adds head/eyes/hair/helmet (40x1120) AFTER 17_Torso
- */
-function detectLegLayers(p, cache, count) {
-    const flags = new Array(count).fill(false);
-    const legY = Number(p.legFrame?.Y) || 0;
-    const bodyY = Number(p.bodyFrame?.Y) || 0;
+function getAssetTexHash(arr, idx) {
+    try {
+        if (!arr || idx < 0) return 0;
+        const a = arr[idx];
+        const v = a && a.Value;
+        return v ? texHash(v) : 0;
+    } catch (_) { return 0; }
+}
 
-    // Find first composite layer (12_Skin torso/back arm) and last composite torso layer before 21_Head
+function getPlayerTexHash(skinVar, partIdx) {
+    try {
+        const players = Terraria.GameContent.TextureAssets.Players;
+        if (!players) return 0;
+        let a = null;
+        try { a = players['object GetValue(int index1, int index2)'](skinVar, partIdx); } catch (_) { }
+        if (!a) { try { a = players.GetValue(skinVar, partIdx); } catch (_) { } }
+        const v = a && a.Value;
+        return v ? texHash(v) : 0;
+    } catch (_) { return 0; }
+}
+
+let lastGearKey = '';
+function syncCloneGearCache(p, info) {
+    const key = `${p.head}|${p.body}|${p.legs}|${p.shoe}|${p.hair}|${p.skinVariant}|${info.fullHair ? 1 : 0}|${info.hatHair ? 1 : 0}`;
+    if (key !== lastGearKey) {
+        lastGearKey = key;
+        poseByState.clear();
+        knownLegTextures.clear();
+        knownHeadTextures.clear();
+    }
+}
+
+/**
+ * Identifies which layers in DrawDataCache[0..count-1] are leg/shoe layers, and which
+ * bare-head/hair layers should be suppressed when wearing a closed armor helmet.
+ * Explicitly protects all head/face/eyes/hair/helmet layers from ever being flagged as legs!
+ */
+function classifyPlayerLayers(p, info, cache, count) {
+    const legFlags = new Array(count).fill(false);
+    const skipFlags = new Array(count).fill(false);
+    const TA = Terraria.GameContent.TextureAssets;
+    const skinVar = Number(p.skinVariant) || 0;
+    const headId = Number(p.head) || 0;
+    const legsId = Number(p.legs) || 0;
+    const shoeId = Number(p.shoe) || 0;
+    const hairId = Number(p.hair) || 0;
+
+    // Exact texture hashes for legs/shoes vs head/face/hair/helmet
+    const exactLeg = new Set();
+    const exactHead = new Set();
+    const exactBareHead = new Set();
+    const addIf = (set, h) => { if (h) set.add(h); };
+
+    if (legsId > 0) addIf(exactLeg, getAssetTexHash(TA.ArmorLeg, legsId));
+    if (shoeId > 0) addIf(exactLeg, getAssetTexHash(TA.AccShoes, shoeId));
+    for (const part of [10, 11, 12, 13, 14]) addIf(exactLeg, getPlayerTexHash(skinVar, part));
+
+    const armorHeadHash = headId > 0 ? getAssetTexHash(TA.ArmorHead, headId) : 0;
+    addIf(exactHead, armorHeadHash);
+    addIf(exactHead, getAssetTexHash(TA.PlayerHair, hairId));
+    addIf(exactHead, getAssetTexHash(TA.PlayerHairAlt, hairId));
+    addIf(exactBareHead, getAssetTexHash(TA.PlayerHair, hairId));
+    addIf(exactBareHead, getAssetTexHash(TA.PlayerHairAlt, hairId));
+    for (const part of [0, 1, 2, 15]) {
+        const h = getPlayerTexHash(skinVar, part);
+        addIf(exactHead, h);
+        addIf(exactBareHead, h);
+    }
+
+    // Locate ArmorHead index & composite torso bounds in DrawDataCache so head layers never leak into leg range
+    let armorHeadIdx = -1;
     let firstComp = -1, secondCompGroup = -1, seen40AfterFirstComp = false;
     for (let i = 0; i < count; i++) {
         const d = cache[i];
         if (!d || !d.texture || !d.sourceRect) continue;
+        const h = texHash(d.texture);
+        if (armorHeadHash && h === armorHeadHash && armorHeadIdx < 0) armorHeadIdx = i;
         const tw = Number(d.texture.Width) || 0, th = Number(d.texture.Height) || 0;
         const rw = Number(d.sourceRect.Width) || 0, rh = Number(d.sourceRect.Height) || 0;
         const isComp = tw > 40 && rw === 40 && rh === 56;
@@ -519,51 +577,86 @@ function detectLegLayers(p, cache, count) {
         if (isComp) {
             if (firstComp < 0) firstComp = i;
             else if (seen40AfterFirstComp && secondCompGroup < 0) secondCompGroup = i;
-        } else if (isSheet40 && firstComp >= 0 && secondCompGroup < 0) {
+        } else if (isSheet40 && firstComp >= 0 && secondCompGroup < 0 && !exactHead.has(h)) {
             seen40AfterFirstComp = true;
         }
     }
+
+    // If wearing a closed helmet (not fullHair/hatHair), find the torso boundary right before 21_Head
+    // and ensure no bare skin-head/eyes/hair texture can poke out or be misclassified as legs.
+    const legY = Number(p.legFrame?.Y) || 0;
+    const bodyY = Number(p.bodyFrame?.Y) || 0;
+    const closedHelmet = headId > 0 && !info.fullHair && !info.hatHair && armorHeadIdx >= 0;
 
     for (let i = 0; i < count; i++) {
         const d = cache[i];
         if (!d || !d.texture || !d.sourceRect) continue;
         const r = d.sourceRect;
+        const h = texHash(d.texture);
+
+        // If wearing a closed armor helmet, never render bare hair/face layers that could bleed through on clones
+        if (closedHelmet && i < armorHeadIdx && exactBareHead.has(h)) {
+            skipFlags[i] = true;
+            continue;
+        }
+        // Fallback if TextureAssets.Players[,] GetValue wasn't resolved: 40x56 sheets immediately preceding ArmorHead (within 4 slots) after torso are TheFace (skin head + eyes)
+        if (closedHelmet && i >= armorHeadIdx - 4 && i < armorHeadIdx &&
+            r.Width === 40 && r.Height === 56 && Number(d.texture.Width) === 40 && Number(d.texture.Height) === 1120 &&
+            !exactLeg.has(h)) {
+            skipFlags[i] = true;
+            continue;
+        }
+
         if (r.Width !== 40 || r.Height !== 56 || r.X !== 0) continue;
         const tw = Number(d.texture.Width) || 0, th = Number(d.texture.Height) || 0;
         if (tw !== 40 || th !== 1120) continue;
-        const h = texHash(d.texture);
 
+        // Head/face/hair/helmet layers are NEVER legs
+        if (exactHead.has(h) || (armorHeadIdx >= 0 && i >= armorHeadIdx - 4)) {
+            legFlags[i] = false;
+            if (h) knownHeadTextures.add(h);
+            continue;
+        }
+        if (exactLeg.has(h)) {
+            legFlags[i] = true;
+            if (h) knownLegTextures.add(h);
+            continue;
+        }
         if (legY !== bodyY) {
             if (r.Y === legY) {
-                flags[i] = true;
+                legFlags[i] = true;
                 if (h) knownLegTextures.add(h);
                 continue;
             }
             if (r.Y === bodyY) {
-                flags[i] = false;
+                legFlags[i] = false;
                 if (h) knownHeadTextures.add(h);
                 continue;
             }
         }
-        if (h && knownLegTextures.has(h)) { flags[i] = true; continue; }
-        if (h && knownHeadTextures.has(h)) { flags[i] = false; continue; }
+        if (h && knownLegTextures.has(h)) { legFlags[i] = true; continue; }
+        if (h && knownHeadTextures.has(h)) { legFlags[i] = false; continue; }
         if (firstComp >= 0 && secondCompGroup > firstComp && i > firstComp && i < secondCompGroup) {
-            flags[i] = true;
+            // Only trust the composite-span fallback if it is strictly before the head layer
+            if (armorHeadIdx < 0 || secondCompGroup < armorHeadIdx) {
+                legFlags[i] = true;
+            }
         }
     }
-    return flags;
+    return { legFlags, skipFlags };
 }
 
 function isWalkBobFrame(frameIdx) {
     return (frameIdx >= 7 && frameIdx <= 9) || (frameIdx >= 14 && frameIdx <= 16);
 }
 
-function savePose(cache, count, legFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFrameIdx) {
+function savePose(cache, count, legFlags, skipFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegFrameIdx) {
     const parts = [];
     const cos = Math.cos(-pRot), sin = Math.sin(-pRot);
     const pBob = isWalkBobFrame(pLegFrameIdx) ? -2 : 0;
 
     for (let i = 0; i < count; i++) {
+        if (skipFlags[i]) continue;
         const d = cache[i];
         if (!d || !d.texture) continue;
         const r = d.sourceRect, p = d.position, o = d.origin, z = d.scale, c = d.color;
@@ -817,7 +910,8 @@ export function initMonkeyCloneRenderer() {
                 const cache = info.DrawDataCache, count = Number(info.DrawDataCacheCount);
                 if (!cache || !Number.isInteger(count) || count <= 0 || count > 2048) throw new Error('player draw layers unavailable');
 
-                const legFlags = detectLegLayers(p, cache, count);
+                syncCloneGearCache(p, info);
+                const { legFlags, skipFlags } = classifyPlayerLayers(p, info, cache, count);
 
                 const sp = Main.screenPosition;
                 const sx = sp.X, sy = sp.Y;
@@ -829,7 +923,7 @@ export function initMonkeyCloneRenderer() {
                 const pLegIdx = Math.round((Number(p.legFrame?.Y) || 0) / 56);
 
                 if (clock() - poseTick <= 1 && clock() >= poseTick) {
-                    try { savePose(cache, count, legFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegIdx); }
+                    try { savePose(cache, count, legFlags, skipFlags, pScreenX, pScreenY, pRot, rotOx, rotOy, pLegIdx); }
                     catch (e) { if (!poseWarned) { poseWarned = true; tl.log('[MonkeyKing] pose capture unavailable: ' + e); } }
                 }
 
@@ -838,6 +932,7 @@ export function initMonkeyCloneRenderer() {
                 const cos = Math.cos(-pRot), sin = Math.sin(-pRot);
                 const pBob = isWalkBobFrame(pLegIdx) ? -2 : 0;
                 for (let i = 0; i < count; i++) {
+                    if (skipFlags[i]) continue;
                     const d = cache[i];
                     if (!d || !d.texture) continue;
                     const r = d.sourceRect, dp = d.position, o = d.origin, z = d.scale, c = d.color;

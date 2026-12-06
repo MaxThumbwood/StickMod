@@ -34,11 +34,11 @@ export class TrueNightsEdgeStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 170;
+    TapDPS = 205;
     BladeSounds = true;      // sword-shaped: keeps the sword swing sounds (turn 35)
-    SpinDPSMult = 0.85;
-    WideDPSMult = 1.2;       // + guaranteed backstabs after a shadowstep
-    HeavyDPSMult = 1.4;      // the draw-cut itself; the slits snap for much more along the whole line
+    SpinDPSMult = 1.05;
+    WideDPSMult = 1.35;       // + guaranteed backstabs after a shadowstep
+    HeavyDPSMult = 1.75;      // the draw-cut itself; the slits snap for much more along the whole line
     BaseKnockback = 6;
     SizeScale = 1.35;
     Bend = 0.65;

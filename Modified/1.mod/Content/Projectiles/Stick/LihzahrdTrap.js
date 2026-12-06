@@ -1,6 +1,6 @@
 import { Terraria, Modules } from './../../../TL/ModImports.js';
 import { ProjAI } from './../../../TL/ProjAI.js';
-import { KitProj, dust, light, sound, npcsNear, buff, now } from './../../Sticks/StickKit.js';
+import { KitProj, dust, light, sound, npcsNear, buff, strikeLine, now } from './../../Sticks/StickKit.js';
 import { nearestTo } from './../../Sticks/StickTarget.js';
 import { drawFX, drawGlow, fxTexture, glow } from './../../Sticks/StickFX.js';
 
@@ -10,23 +10,21 @@ const { SoundID, BuffID } = Terraria.ID;
 const LIFE = 900, COOLDOWN = 50, FIRE_TIME = 18;
 const SPEAR_REACH = 150, FLAME_REACH = 170;
 
-// Trapwarden "Pressure Plate": owner -> { tick, mult } - every trap of that owner fires once, stronger.
 const triggers = new Map();
-const handled = new Map(); // trap -> trigger tick it already answered
+const handled = new Map();
+const trapHits = new Map(); // proj.whoAmI -> Set of npc indices hit during current firing
 export function triggerTraps(owner, mult) { triggers.set(owner, { tick: now(), mult }); }
-// Trapwarden "Ratchet": every trap of that owner is ready to fire again right away
 const rearms = new Map();
 export function rearmTraps(owner) { rearms.set(owner, now()); }
 
-// Trapwarden Stick trap, sitting on the floor. ai1 = 0 Spear Trap / 1 Flame Trap / 2 Super Dart Trap.
-// Fires when an enemy is in reach (cooldown 50 ticks). localAI1 = tick of the last firing, localAI2 = base damage.
 export class LihzahrdTrap extends KitProj {
-    Size = 18; Life = LIFE; Cooldown = FIRE_TIME + 2; // one hit per firing (firings are 50 ticks apart)
+    Size = 18; Life = LIFE; Cooldown = FIRE_TIME + 2;
 
     Init(proj, mode) {
         const lai = new ProjAI(proj, true);
-        lai[1] = -999; lai[2] = proj.damage; // localAI2 = base damage
+        lai[1] = -999; lai[2] = proj.damage;
         proj.friendly = false;
+        trapHits.set(proj.whoAmI, new Set());
     }
 
     firing(proj) { return this.age(proj) - proj.localAI.get_Item(1) < FIRE_TIME; }
@@ -49,11 +47,27 @@ export class LihzahrdTrap extends KitProj {
         if (ra !== undefined && now() - ra <= 1 && now() >= ra && !this.firing(proj)) lai[1] = Math.min(lai[1], age - COOLDOWN);
         const ready = age - lai[1] >= COOLDOWN && age > 15;
         if (forced || (ready && this.inReach(proj, mode))) this.fire(proj, mode, forced ? tr.mult : 1);
-        proj.friendly = this.firing(proj) && mode !== 2;
-        if (this.firing(proj) && mode === 1) {
-            for (const side of [-1, 1]) {
-                const s = Rand.NextFloat(8, 12);
-                dust(proj.Center.X + side * 10, proj.Center.Y, Rand.Next(0, 3) ? 6 : 174, side * s, Rand.NextFloat(-1, 1), 1.6);
+        proj.friendly = false;
+        if (this.firing(proj)) {
+            const x = proj.Center.X, y = proj.Center.Y;
+            const t = (age - lai[1]) / FIRE_TIME;
+            if (mode === 1) {
+                for (const side of [-1, 1]) {
+                    const s = Rand.NextFloat(8, 12);
+                    dust(x + side * 10, y, Rand.Next(0, 3) ? 6 : 174, side * s, Rand.NextFloat(-1, 1), 1.6);
+                }
+            }
+            if (proj.owner === Main.myPlayer && mode !== 2) {
+                let hitSet = trapHits.get(proj.whoAmI);
+                if (!hitSet) { hitSet = new Set(); trapHits.set(proj.whoAmI, hitSet); }
+                if (mode === 0) {
+                    const h = SPEAR_REACH * Math.sin(Math.min(1, t * 2) * Math.PI / 2);
+                    strikeLine(proj, [{ X: x, Y: y - 8 }, { X: x, Y: y - 8 - h }], 14, proj.damage, 4, hitSet,
+                        (npc) => buff(npc, BuffID.Poisoned, 240), 0, true);
+                } else if (mode === 1) {
+                    strikeLine(proj, [{ X: x - FLAME_REACH, Y: y }, { X: x + FLAME_REACH, Y: y }], 18, proj.damage, 3, hitSet,
+                        (npc) => buff(npc, BuffID.OnFire3, 240), 0, true);
+                }
             }
         }
         if (proj.timeLeft < 20) proj.alpha = Math.min(255, proj.alpha + 13);
@@ -63,6 +77,7 @@ export class LihzahrdTrap extends KitProj {
         const lai = new ProjAI(proj, true);
         lai[1] = this.age(proj);
         proj.damage = Math.round(lai[2] * mult);
+        trapHits.set(proj.whoAmI, new Set());
         const x = proj.Center.X, y = proj.Center.Y;
         if (mode === 0) sound(SoundID.Item1, x, y, 1, -0.3, 0);
         if (mode === 1) sound(SoundID.Item34, x, y, 1, -0.1, 0);
@@ -79,23 +94,8 @@ export class LihzahrdTrap extends KitProj {
         if (mult > 1) this.flash(proj, x, y, 30, 0, 22);
     }
 
-    Colliding(proj, myRect, targetRect) {
-        if (!this.firing(proj)) return false;
-        const mode = this.mode(proj), x = proj.Center.X, y = proj.Center.Y;
-        const t = (this.age(proj) - proj.localAI.get_Item(1)) / FIRE_TIME;
-        let rx, ry, rw, rh;
-        if (mode === 0) { const h = SPEAR_REACH * Math.sin(Math.min(1, t * 2) * Math.PI / 2); rx = x - 10; ry = y - 8 - h; rw = 20; rh = h; }
-        else if (mode === 1) { rx = x - FLAME_REACH; ry = y - 18; rw = FLAME_REACH * 2; rh = 30; }
-        else return false;
-        return targetRect.X < rx + rw && targetRect.X + targetRect.Width > rx && targetRect.Y < ry + rh && targetRect.Y + targetRect.Height > ry;
-    }
-
-    OnHitNPC(proj, npc) {
-        if (this.mode(proj) === 1) buff(npc, BuffID.OnFire3, 240);
-        else buff(npc, BuffID.Poisoned, 240);
-    }
-
-    OnKill(proj, timeLeft) {
+    OnKill(proj) {
+        trapHits.delete(proj.whoAmI);
         for (let i = 0; i < 8; i++) dust(proj.Center.X, proj.Center.Y, 148, Rand.NextFloat(-3, 3), Rand.NextFloat(-3, 0), 1.1, false);
     }
 

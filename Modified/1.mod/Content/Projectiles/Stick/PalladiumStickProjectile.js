@@ -23,7 +23,7 @@ export class PalladiumStickProjectile extends StickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 94;
+    TapDPS = 116;
     HeavyDPSMult = 1.75;     // + sunburst
     BaseKnockback = 5;
     SizeScale = 1.2;
@@ -41,9 +41,9 @@ export class PalladiumStickProjectile extends StickProjectile {
 
     SparkHeal = 3;
     SparkCooldown = 40;
-    MoteShare = 0.15;        // each mote pulse (every 0.5s)
+    MoteShare = 0.26;        // each mote pulse (every 0.5s)
     MoteRelease = 0.55;
-    SunShare = 0.5;          // sunburst = 50% of the heavy swing
+    SunShare = 0.72;          // sunburst = 50% of the heavy swing
     Colors = [[230, 90, 30], [255, 170, 60], [255, 245, 200]];
 
     chargePose(proj, player, aim, pull) {

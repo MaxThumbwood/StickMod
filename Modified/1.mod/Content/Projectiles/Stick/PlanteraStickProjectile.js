@@ -36,9 +36,9 @@ export class PlanteraStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 180;
-    WideDPSMult = 1.1;       // + spiky balls
-    HeavyDPSMult = 1.4;      // + uproot / bloom
+    TapDPS = 265;
+    WideDPSMult = 1.35;       // + spiky balls
+    HeavyDPSMult = 1.85;      // + uproot / bloom
     SpinDPSMult = 1.0;
     BaseKnockback = 5;
     SizeScale = 1.2;
@@ -65,10 +65,10 @@ export class PlanteraStickProjectile extends ComboStickProjectile {
     BodyLean = 1; LungeSpeed = 4.5; HeavyHop = 2;
     HeavyHitFrom = 0.3;
 
-    SqueezeShare = 0.12;     // vine squeeze per second, per hook (x tap hit)
-    BallShare = 0.22;        // each spiky ball hit (x wide hit)
-    UprootShare = 0.8;       // each hook torn out (x heavy hit)
-    BloomShare = 0.5;        // bloom with no hooks (x heavy hit)
+    SqueezeShare = 0.28;     // vine squeeze per second, per hook (x tap hit)
+    BallShare = 0.36;        // each spiky ball hit (x wide hit)
+    UprootShare = 1.15;       // each hook torn out (x heavy hit)
+    BloomShare = 0.9;        // bloom with no hooks (x heavy hit)
     BiteHeal = 3;
     Colors = [[200, 40, 120], [255, 120, 190], [255, 230, 240]];
 

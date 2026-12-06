@@ -41,10 +41,10 @@ export class EclipseStickProjectile extends ComboStickProjectile {
         this.Texture = 'Projectiles/Stick/' + this.constructor.name;
     }
 
-    TapDPS = 185;
-    WideDPSMult = 1.0;       // + flares
-    HeavyDPSMult = 1.4;      // + black sun
-    SpinDPSMult = 0.8;       // + ring of fire
+    TapDPS = 310;
+    WideDPSMult = 1.3;       // + flares
+    HeavyDPSMult = 1.85;      // + black sun
+    SpinDPSMult = 1.05;       // + ring of fire
     BaseKnockback = 6;
     SizeScale = 1.15;
     Bend = 0.3;
@@ -68,9 +68,9 @@ export class EclipseStickProjectile extends ComboStickProjectile {
     HeavyHitFrom = 0.35;
 
     CoronaShare = 0.45;      // corona stab burst (x tap hit)
-    FlareShare = 0.22;       // each of 3 flares (x wide hit)
+    FlareShare = 0.34;       // each of 3 flares (x wide hit)
     RingShare = 0.5;         // ring of fire, each enemy every 12 ticks (x twirl hit)
-    SunBiteShare = 0.12;     // black sun, every 15 ticks (x heavy hit)
+    SunBiteShare = 0.26;     // black sun, every 15 ticks (x heavy hit)
     SunBurstShare = 0.3;      // each corona flare when it sets (x heavy hit), x1.6 in totality
     TotalityFlareShare = 0.22;// per hit in totality, each enemy at most every 20 ticks (x that hit)
     TotalityBonus = 1.25;

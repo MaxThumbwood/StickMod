@@ -174,7 +174,7 @@ export class TempestStickProjectile extends KitStick {
             }
             if (this.crossed(prevT, t, STRUCK)) {
                 sound(SoundID.Item122, tip.X, tip.Y, 1, -0.2, 0);
-                spawnFlash(proj, tip.X, tip.Y, 40, 0, 0);
+                spawnFlash(proj, tip.X, tip.Y, 54, 12, 24, -Math.PI * 0.5);
                 for (let i = 0; i < 16; i++) this.dustAt(tip.X, tip.Y, ELEC, Rand.NextFloat(-5, 5), Rand.NextFloat(-5, 5), 1.4);
             }
             if (t > STRUCK) { this.light(tip.X, tip.Y, 0.5, 0.6, 1); if (Rand.Next(0, 2) === 0) { const p = this.tipPos(proj, Rand.NextFloat(-0.5, 0.5)); this.dustAt(p.X, p.Y, ELEC, 0, 0, 0.8); } }
