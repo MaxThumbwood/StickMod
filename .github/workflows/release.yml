@@ -27,7 +27,7 @@ jobs:
           import os, zipfile
 
           out = 'StickWeaponsMod.tl'
-          include_roots = ['Settings.json', 'Icon.png', 'CREDITS.txt', 'Authors', 'Modified']
+          include_roots = ['Settings.json', 'Icon.png', 'CREDITS.txt', 'LICENSE', 'Authors', 'Modified']
           with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
               for item in include_roots:
                   if os.path.isfile(item):
