@@ -1,35 +1,38 @@
-# Stick Weapons Mod 🪵
+# Stick Weapons Mod
 
-A fan-made Terraria Mobile mod by **Maxthumbwood** that turns sticks into a weapon class you can use throughout the game—from a humble wooden stick to a Zenith stick.
+A fan-made Terraria Mobile mod by Maxthumbwood that adds a whole stick weapon class to the game, from the wooden stick you start with all the way up to the Pinnacle Stick at endgame. I made it cause early game barely has weapon choices and sticks are pretty weak with bad range, so now you can actually use sticks through the whole game.
 
-## Features
+## Whats in the mod
 
-- **87 sticks** spanning pre-Hardmode, Hardmode, events, lunar pillars, and post-Moon Lord.
-- **24 stick accessories**, including grips, wraps, tips, varnishes, charms, and idols. Combine some of them into stronger accessories.
-- Distinct attacks and movement abilities, including swings, twirls, heavy attacks, rolls, gliding, pogoing, and flight.
-- **The Stickwright**, a town NPC who sells stick-related items.
-- An in-game **Stick Codex** for browsing sticks and their abilities.
-- New buffs and other content to support the stick weapon class.
+- 120 new items in total.
+- 88 stick weapons covering wood, pre-Hardmode ores, evil biomes, vanilla bosses, Hardmode ores, events, lunar pillars, post-Moon Lord, and custom boss drops. Each stick has its own swing, twirl, stab, heavy attack, and hit effects, and some let you roll, glide, pogo, or fly around.
+- 25 stick accessories (16 base grips, wraps, tips, varnishes, charms, and idols, plus 9 Tinkerer's Workshop combos).
+- 8 custom bosses: Cloud Martialist, Lunar Guardian, Grand Archmage, Tempest Navigator, Monkey King, Beatbox Rival, Crimson Shrine Maiden, and Tyrant King. 7 of them have summon items, while Monkey King hides in disguise as a critter in the world. A few fights have their own mechanics like Beatbox Rival's rhythm duel and Crimson Shrine Maiden's bullet hell, and every boss drops its own stick weapon.
+- The Stickwright, a town NPC who moves in and sells stick gear, plus an in-game Stick Codex button so you can check every stick and what it does without going to a wiki.
+- 8 new buffs.
+- Compressed boss music and textures so the mod is smaller to download and loads faster on mobile.
 
-## Getting started
+## How to install
 
-This repository contains the Terraria Mobile mod pack. Download the files and follow your version of TL Pro's instructions for importing a mod pack, keeping the pack's file and folder structure intact.
+Download the files from this repo and import the mod pack into TL Pro using whatever import steps your version uses. Just make sure you keep the folder structure the same.
 
-Multiplayer hasn't been thoroughly tested yet, so single-player is recommended for now. If you encounter bugs or balance issues, please report them through the repository's Issues page.
+Multiplayer isn't really tested yet, so play single player first. If you run into bugs or something feels too weak or too op, open an issue on this repo or let me know and i'll fix it.
 
-## Project structure
+## Project files
 
-- `Settings.json` — pack information and description.
-- `Modified/1.mod/Content/` — items, NPCs, projectiles, buffs, systems, and UI.
-- `Modified/1.mod/Localization/` — localization files.
-- `Modified/1.mod/Register/` — content registration.
-- `Modified/1.mod/TL/` — TL framework files.
-- `CREDITS.txt` — full credits and usage terms.
+- `Settings.json`: pack info and description.
+- `Modified/1.mod/Audio/`: compressed boss music tracks.
+- `Modified/1.mod/Content/`: items, NPCs, bosses, projectiles, buffs, systems, and UI.
+- `Modified/1.mod/Localization/`: translation files (`en-US`, `es-ES`, `pt-BR`, `ru-RU`).
+- `Modified/1.mod/Register/`: content registration.
+- `Modified/1.mod/Textures/`: compressed item, NPC, projectile, and UI sprites.
+- `Modified/1.mod/TL/`: TL Pro framework files.
+- `CREDITS.txt`: full credits and usage terms.
 
 ## Credits and usage
 
-Created by **Maxthumbwood**. The TL framework comes from the TL Pro ExampleMod by GST378 and Animatak_, which is based on tModLoader; the mod also builds on work from the Terraria Mobile modding community. See [CREDITS.txt](CREDITS.txt) for details.
+Made by Maxthumbwood. The TL framework comes from the TL Pro ExampleMod by GST378 and Animatak_, which is based on tModLoader, and the mod also builds on work from the Terraria Mobile modding community. Check [CREDITS.txt](CREDITS.txt) for the full list.
 
-You may use and share the mod with credit to Maxthumbwood. Please don't redistribute it under another name or claim it as your own. All rights reserved.
+You can play and share this mod all you want, just credit me as the original creator. Don't reupload it under another name or claim it as yours cause it's not. All rights reserved.
 
 This is a fan-made mod and is not affiliated with Re-Logic or 505 Games. Terraria is a trademark of Re-Logic.
