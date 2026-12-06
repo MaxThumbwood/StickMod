@@ -8,6 +8,7 @@ import { StickItem } from './../Sticks/StickItem.js';
 import { STICK_GEAR } from './../Items/Accessories/Stick/StickAccessories.js';
 import { StickCodex } from './../UI/StickCodex.js';
 import { ModTexture } from './../../TL/ModTexture.js';
+import { ModSystem } from './../../TL/ModSystem.js';
 
 let guideTex;
 function guideIcon() {
@@ -39,14 +40,11 @@ function trackDawn() {
         lastNight = !day; lastTime = t;
     } catch (e) { }
 }
-let dawnHooked = false;
-export function InitStickwrightDayTracker() {
-    if (dawnHooked) return;
-    dawnHooked = true;
-    try {
-        Terraria.Main['void UpdateTime()'].hook((original, ...args) => { original(...args); trackDawn(); });
-    } catch (e) { try { tl.log('[Stickwright] day tracker hook failed: ' + e); } catch (e2) { } }
+export class StickwrightDaySystem extends ModSystem {
+    PostUpdateTime() { trackDawn(); }
+    OnWorldUnload() { lastNight = false; lastTime = 0; }
 }
+export function InitStickwrightDayTracker() { /* Handled via StickwrightDaySystem.PostUpdateTime */ }
 
 function hasStick(player) {
     for (let i = 0; i < 58; i++) {

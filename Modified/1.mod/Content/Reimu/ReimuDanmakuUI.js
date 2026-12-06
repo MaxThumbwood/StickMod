@@ -1,6 +1,7 @@
 import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModNPC } from './../../TL/ModNPC.js';
 import { getDanmakuState, tickDanmakuEffects } from './ReimuDanmaku.js';
+import { registerInterfaceLayerDraw, registerUIStateUpdate } from './../Systems/HookHub.js';
 
 const { Main, Utils } = Terraria;
 const { Color, Rectangle, Vector2, Effects } = Modules;
@@ -202,27 +203,18 @@ function ensureLayer() {
 export function InitReimuDanmakuUI() {
     if (installed) return;
     installed = true;
-    try {
-        LegacyGameInterfaceLayer['bool DrawSelf()'].hook((original, ...args) => {
-            let name = '';
-            try { name = args[0].Name; } catch (_) { }
-            if (name !== LAYER_NAME) return original(...args);
-            try {
-                drawDanmakuHud();
-            } catch (e) {
-                if (!warned) { warned = true; tl.log('[Reimu] HUD draw error: ' + e); }
-            }
-            return true; // ALWAYS non-blocking so Terraria controls & weapons stay active!
-        });
-        Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
-            const res = original(...args);
-            try {
-                if (!layer || ++tick % 120 === 0) ensureLayer();
-                if (!Main.gameMenu && !Main.gamePaused) tickDanmakuEffects();
-            } catch (_) { }
-            return res;
-        });
-    } catch (e) {
-        tl.log('[Reimu] HUD hook unavailable: ' + e);
-    }
+    registerInterfaceLayerDraw(LAYER_NAME, () => {
+        try {
+            drawDanmakuHud();
+        } catch (e) {
+            if (!warned) { warned = true; tl.log('[Reimu] HUD draw error: ' + e); }
+        }
+        return true; // ALWAYS non-blocking so Terraria controls & weapons stay active!
+    });
+    registerUIStateUpdate(null, () => {
+        try {
+            if (!layer || ++tick % 120 === 0) ensureLayer();
+            if (!Main.gameMenu && !Main.gamePaused) tickDanmakuEffects();
+        } catch (_) { }
+    });
 }

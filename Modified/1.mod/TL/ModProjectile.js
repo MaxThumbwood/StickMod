@@ -1,7 +1,6 @@
 import { Terraria } from './ModImports.js';
 import { ProjectileLoader } from './Loaders/ProjectileLoader.js';
 import { ModTexturedType } from './ModTexturedType.js';
-import { ModLocalization } from './ModLocalization.js';
 
 export class ModProjectile extends ModTexturedType {
     Projectile = undefined;
@@ -29,18 +28,6 @@ export class ModProjectile extends ModTexturedType {
     // Used to ensure that all projectiles have been initialized
     PostSetupContent() {
         
-    }
-    
-    CloneDefaults(Type) {
-        if (Type > 0 && Type < ProjectileLoader.MAX_VANILLA_ID) {
-            const obj = Terraria.Projectile.new();
-            obj['void .ctor()']();
-            obj['void SetDefaults(int Type)'](Type);
-            for (const key of ProjectileLoader.ProjectileProperties) {
-                if (obj[key] === null) continue;
-                this.Projectile[key] = obj[key];
-            }
-        }
     }
     
     DefaultToSpear() {
@@ -191,6 +178,7 @@ export class ModProjectile extends ModTexturedType {
     }
     
     static register(proj) {
+        if (!ProjectileLoader.BaseProto) ProjectileLoader.BaseProto = ModProjectile.prototype;
         ProjectileLoader.register(new proj());
     }
     static isModType(type) { return ProjectileLoader.isModType(type); }

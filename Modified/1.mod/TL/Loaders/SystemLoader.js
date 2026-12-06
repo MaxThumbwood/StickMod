@@ -1,139 +1,81 @@
-import { Terraria } from './../ModImports.js';
-
 export class SystemLoader {
     static RegisteredSystems = [];
-    
-    static getByName(name) { return this.RegisteredSystems.find(s => s.constructor.name === name); }
-    
-    static _tick = 0;
-    static _tasks = [];
-    
+    static BaseProto = null;
+
+    // Pre-filtered hot-path dispatch lists
+    static _postUpdateTime = [];
+    static _sendMessage = [];
+
+    static register(system) {
+        this.RegisteredSystems.push(system);
+        const base = this.BaseProto;
+        if (!base || system.PostUpdateTime !== base.PostUpdateTime) this._postUpdateTime.push(system);
+        if (!base || system.SendMessage !== base.SendMessage) this._sendMessage.push(system);
+    }
+
+    static getByName(name) {
+        return this.RegisteredSystems.find(s => s.constructor.name === name);
+    }
+
     static OnModLoad() {
-        for (const system of this.RegisteredSystems) {
-            system?.OnModLoad();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.OnModLoad();
     }
-    
+
     static SetupContent() {
-        for (const system of this.RegisteredSystems) {
-            system?.SetupContent();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.SetupContent();
     }
-    
+
     static PostSetupContent() {
-        for (const system of this.RegisteredSystems) {
-            system?.PostSetupContent();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.PostSetupContent();
     }
-    
+
     static OnLocalizationsLoaded() {
-        for (const system of this.RegisteredSystems) {
-            system?.OnLocalizationsLoaded();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.OnLocalizationsLoaded();
     }
-    
+
     static AddRecipeGroups() {
-        for (const system of this.RegisteredSystems) {
-            system?.AddRecipeGroups();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.AddRecipeGroups();
     }
-    
+
     static AddRecipes() {
-        for (const system of this.RegisteredSystems) {
-            system?.AddRecipes();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.AddRecipes();
     }
-    
+
     static OnWorldLoad() {
-        this._tick = 0;
-        this._tasks = [];
-        for (const system of this.RegisteredSystems) {
-            system?.OnWorldLoad();
-        }
+        const arr = this.RegisteredSystems;
+        for (let i = 0; i < arr.length; i++) arr[i]?.OnWorldLoad();
     }
-    
+
     static OnWorldUnload() {
-        this._tick = 0;
-        this._tasks = [];
         const arr = this.RegisteredSystems;
         const len = arr.length;
-        for (let i = 1; i < len; i++) {
-            arr[i]?.OnWorldUnload();
-        }
+        for (let i = 1; i < len; i++) arr[i]?.OnWorldUnload();
         if (len > 0) arr[0]?.OnWorldUnload();
     }
-    
+
     static PreSaveAndQuit() {
         const arr = this.RegisteredSystems;
         const len = arr.length;
-        for (let i = 1; i < len; i++) {
-            arr[i]?.PreSaveAndQuit();
-        }
+        for (let i = 1; i < len; i++) arr[i]?.PreSaveAndQuit();
         if (len > 0) arr[0]?.PreSaveAndQuit();
     }
-    
-    static PreUpdateTime() {
-        for (const system of this.RegisteredSystems) {
-            system?.PreUpdateTime();
-        }
-    }
-    
+
     static PostUpdateTime() {
-        for (const system of this.RegisteredSystems) {
-            system?.PostUpdateTime();
-        }
-    }
-    
-    static OnStartDay() {
-        for (const system of this.RegisteredSystems) {
-            system?.OnStartDay();
-        }
-    }
-    
-    static OnStartNight() {
-        for (const system of this.RegisteredSystems) {
-            system?.OnStartNight();
-        }
-    }
-    
-    static ModifyWorldGenTasks(tasks) {
-        for (const system of this.RegisteredSystems) {
-            system?.ModifyWorldGenTasks(tasks);
-        }
-    }
-    
-    static SendMessage(player, message) {
-        if (this.RegisteredSystems.some(s => (s?.SendMessage(player, message) ?? true) === false)) {
-            return false;
-        }
-        return true;
-    }
-    
-    static Update(isActive) {
-        if (!isActive) return;
-        this._tick++;
-        
-        for (let i = 0; i < this._tasks.length; i++) {
-            const t = this._tasks[i];
-            if (this._tick >= t.next) {
-                t.cb();
-                if (t.repeat) {
-                    if (t.stopCondition && t.stopCondition()) {
-                        this._tasks.splice(i--, 1);
-                        continue;
-                    }
-                    t.next += t.interval;
-                } else this._tasks.splice(i--, 1);
-            }
-        }
-        
-    }
-    
-    static SetTimeout(cb, ticks) {
-        this._tasks.push({ cb, next: this._tick + ticks, repeat: false });
+        const arr = this._postUpdateTime;
+        for (let i = 0; i < arr.length; i++) arr[i].PostUpdateTime();
     }
 
-    static SetInterval(cb, ticks, stopCondition = null) {
-        this._tasks.push({ cb, next: this._tick + ticks, interval: ticks, repeat: true, stopCondition });
+    static SendMessage(player, message) {
+        const arr = this._sendMessage;
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i].SendMessage(player, message) === false) return false;
+        }
+        return true;
     }
 }

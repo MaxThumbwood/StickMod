@@ -4,6 +4,7 @@ import { ModSystem } from './../../TL/ModSystem.js';
 import { fxTexture } from './../Sticks/StickFX.js';
 import { setFnfPlayerCapture, drawFnfPlayerAt } from './../MonkeyKing/MonkeyClones.js';
 import { FNF_SONG_META, FNF_PLAYER_NOTES, FNF_ENEMY_NOTES } from './BlammedChart.js';
+import { registerInterfaceLayerDraw, registerUIStateUpdate, registerControlsBlocker, registerCursorUpdate } from './../Systems/HookHub.js';
 
 const { Main, Utils } = Terraria;
 const { Color, Rectangle, Vector2, Effects } = Modules;
@@ -1152,28 +1153,23 @@ function ensureLayer() {
 export function InitFnfRhythmUI() {
     if (installed) return;
     installed = true;
-    try {
-        LegacyGameInterfaceLayer['bool DrawSelf()'].hook((original, ...args) => {
-            let name = '';
-            try { name = args[0].Name; } catch (_) { }
-            if (name !== LAYER_NAME) return original(...args);
-            if (!state.active) return true;
-            try {
-                drawFnfScreen();
-                return !state.active; // false = suppress hotbar, inventory, map, settings, chat & all layers after us!
-            } catch (e) {
-                if (!warned) { warned = true; tl.log('[FNF] DrawSelf error: ' + e); }
-                abortFnfDuel(false);
-                return true;
-            }
-        });
-    } catch (e) { tl.log('[FNF] DrawSelf hook failed: ' + e); }
-
-    try {
-        Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
+    registerInterfaceLayerDraw(LAYER_NAME, () => {
+        if (!state.active) return true;
+        try {
+            drawFnfScreen();
+            return !state.active; // false = suppress hotbar, inventory, map, settings, chat & all layers after us!
+        } catch (e) {
+            if (!warned) { warned = true; tl.log('[FNF] DrawSelf error: ' + e); }
+            abortFnfDuel(false);
+            return true;
+        }
+    });
+    registerUIStateUpdate(
+        () => {
             if (state.active) blockTerrariaInput();
             else if (controlsHidden) restoreControls();
-            const res = original(...args);
+        },
+        () => {
             try {
                 if (!layer || ++layerTick % 120 === 0) ensureLayer();
                 if (state.active) {
@@ -1183,36 +1179,12 @@ export function InitFnfRhythmUI() {
                     restoreControls();
                 }
             } catch (_) { }
-            return res;
-        });
-    } catch (e) { tl.log('[FNF] UpdateUIStates hook failed: ' + e); }
-
-    // Sub-frame raw multi-touch polling right when CursorManager updates touches
-    try {
-        if (CursorManager) {
-            CursorManager['void UpdateCursors()'].hook((original, ...args) => {
-                const res = original(...args);
-                if (state.active) { try { pollInputs(); } catch (_) { } }
-                return res;
-            });
         }
-    } catch (e) { tl.log('[FNF] CursorManager hook unavailable: ' + e); }
-
-    // Completely suppress mobile virtual controls while FNF duel is active
-    try {
-        const VIC = NC('', 'GUIVirtualInputController');
-        if (VIC) {
-            for (const sig of [
-                'void Draw()', 'void DrawTouchOverlays()', 'void DrawControlStringNotifications()',
-                'void Update(float elapsedTime)', 'void UpdateCursor(Cursor cursor)',
-                'void SecondaryUpdateCursor(Cursor cursor)',
-                'void HandleTouchCursorDown(int slot, Vector2 cursorUIPosition, Cursor cursor)'
-            ]) {
-                try { VIC[sig].hook((original, ...args) => { if (!state.active) return original(...args); }); } catch (_) { }
-            }
-        }
-        Main['bool DrawVirtualControls()'].hook((original, ...args) => (state.active ? true : original(...args)));
-    } catch (e) { tl.log('[FNF] mobile controls hook unavailable: ' + e); }
+    );
+    registerCursorUpdate(() => {
+        if (state.active) pollInputs();
+    });
+    registerControlsBlocker(() => state.active);
 }
 
 // ---------------- Debug Chat Command (/fnf) & Cleanup System ----------------

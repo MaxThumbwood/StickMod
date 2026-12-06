@@ -7,4 +7,16 @@ import { ReimuDanmakuSystem } from './../Content/Reimu/ReimuDanmaku.js';
 import { GilgameshSystem } from './../Content/Gilgamesh/GilgameshEngine.js';
 import { ModSystem } from './../TL/ModSystem.js';
 import { BossMusicSystem } from './../Content/Systems/BossMusic.js';
-export function RegisterSystems() { ModSystem.register(BossMusicSystem); ModSystem.register(MonkeyCloneSystem); ModSystem.register(MonkeyModeSystem); ModSystem.register(MonkeyElementSystem); ModSystem.register(MonkeyKingDisguiseSystem); ModSystem.register(FnfRhythmSystem); ModSystem.register(ReimuDanmakuSystem); ModSystem.register(GilgameshSystem); }
+import { StickwrightDaySystem } from './../Content/NPCs/Stickwright.js';
+
+export function RegisterSystems() {
+    ModSystem.register(BossMusicSystem);
+    ModSystem.register(StickwrightDaySystem);
+    ModSystem.register(MonkeyCloneSystem);
+    ModSystem.register(MonkeyModeSystem);
+    ModSystem.register(MonkeyElementSystem);
+    ModSystem.register(MonkeyKingDisguiseSystem);
+    ModSystem.register(FnfRhythmSystem);
+    ModSystem.register(ReimuDanmakuSystem);
+    ModSystem.register(GilgameshSystem);
+}

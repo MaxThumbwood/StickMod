@@ -1,4 +1,3 @@
-import { Terraria } from './ModImports.js';
 /**
  * This class allows you to change proj.ai and proj.localAI
  * Usage example:

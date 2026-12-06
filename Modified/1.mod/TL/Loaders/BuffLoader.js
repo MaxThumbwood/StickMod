@@ -1,22 +1,16 @@
-import { Terraria, Microsoft } from './../ModImports.js';
+import { Terraria } from './../ModImports.js';
 import { ModLoader } from './../Core/ModLoader.js';
 import { ModTexture } from './../ModTexture.js';
 import { ModLocalization } from './../ModLocalization.js';
 
-function cloneResizedSetLastItem(array, newSize, value) {
-    const resized = array.cloneResized(newSize);
-    if (value != null) resized[newSize - 1] = value;
-    return resized;
-}
-
-function resizeArrayProperty(propertyHolder, propertyName, newSize, value) {
-    propertyHolder[propertyName] = cloneResizedSetLastItem(propertyHolder[propertyName], newSize, value);
-}
-
-function addToArray(propertyHolder, propertyName, value) {
-    const array = propertyHolder[propertyName];
-    const arrayLength = array.length;
-    propertyHolder[propertyName] = cloneResizedSetLastItem(array, arrayLength + 1, value);
+function ensureArraySize(holder, prop, size) {
+    const arr = holder[prop];
+    if (arr.length < size) {
+        const resized = arr.cloneResized(size);
+        holder[prop] = resized;
+        return resized;
+    }
+    return arr;
 }
 
 export class BuffLoader {
@@ -25,14 +19,17 @@ export class BuffLoader {
     static Count = 0;
     static TypeOffset = 0;
     static ModTypes = new Set();
+    static IndexByName = {};
     static TypeToIndex = {};
     static BuffCount = this.MAX_VANILLA_ID + this.Count;
+    static MinBuffID = 0;
+    static MaxBuffID = 0;
     static MenuCategories = {};
     static TL_Categories = tl.cheatMenu.getBuffCategories();
-    
+
     static isModBuff(buff) { return this.isModType(buff.type); }
     static isModType(type) { return this.ModTypes.has(type); }
-    static getByName(name) { return this.Buffs.find(t => t.constructor.name === name); }
+    static getByName(name) { return this.Buffs[this.IndexByName[name]]; }
     static getTypeByName(name) { return this.getByName(name)?.Type; }
     static getModBuff(type) {
         if (this.ModTypes.has(type)) {
@@ -40,164 +37,134 @@ export class BuffLoader {
         }
         return undefined;
     }
-    
+    static register(buff) {
+        const next = BuffLoader.Buffs.length;
+        BuffLoader.Buffs.push(buff);
+        this.IndexByName[buff.constructor.name] = next;
+    }
+
     static LoadBuffs() {
+        const buffs = this.Buffs;
+        const len = buffs.length;
+        if (len === 0) return;
+
         this.TypeOffset = ModLoader.ModData.BuffCount ?? 0;
-        for (const buff of this.Buffs) {
-            this.LoadBuff(buff);
+
+        // Pass 1: assign IDs
+        let maxType = this.MAX_VANILLA_ID;
+        for (let i = 0; i < len; i++) {
+            const buff = buffs[i];
+            this.Count++;
+            buff.Buff = {};
+            const nextBuff = this.MAX_VANILLA_ID + this.Count + this.TypeOffset;
+            buff.Type = buff.Buff.type = nextBuff - 1;
+            this.ModTypes.add(buff.Type);
+            this.TypeToIndex[buff.Type] = i;
+            if (buff.Type > maxType) maxType = buff.Type;
+        }
+
+        const finalSize = maxType + 1;
+
+        // Pass 2: resize all native C# arrays ONCE
+        const sets = Terraria.ID.BuffID.Sets;
+        const setSpecs = [
+            ['IsWellFed', false],
+            ['SortingPriorityFoodBuffs', 0],
+            ['IsFedState', false],
+            ['IsAnNPCWhipDebuff', false],
+            ['TimeLeftDoesNotDecrease', false],
+            ['CanBeRemovedByNetMessage', false],
+            ['IsAFlaskBuff', false],
+            ['BuffTimeIsExtendedWithGameDifficulty', false],
+            ['BuffTimeIsExtendedByDeadCellsPotionStationBuff', false],
+            ['NurseCannotRemoveDebuff', false],
+            ['AddBuffTimeAdditivelyToCap', 0],
+            ['MountType', -1]
+        ];
+        const resizedSets = setSpecs.map(([prop, val]) => [ensureArraySize(sets, prop, finalSize), val]);
+
+        const mainSpecs = [
+            ['pvpBuff', false],
+            ['persistentBuff', false],
+            ['vanityPet', false],
+            ['lightPet', false],
+            ['meleeBuff', false],
+            ['debuff', false],
+            ['buffNoSave', false],
+            ['buffNoTimeDisplay', false],
+            ['buffDoubleApply', false],
+            ['buffAlpha', 0]
+        ];
+        const resizedMain = mainSpecs.map(([prop, val]) => [ensureArraySize(Terraria.Main, prop, finalSize), val]);
+
+        const nameCache = ensureArraySize(Terraria.Lang, '_buffNameCache', finalSize);
+        const descCache = ensureArraySize(Terraria.Lang, '_buffDescriptionCache', finalSize);
+        const texBuff = ensureArraySize(Terraria.GameContent.TextureAssets, 'Buff', finalSize);
+        const emptyText = ModLocalization.empty();
+
+        // Pass 3: initialize each buff
+        for (let i = 0; i < len; i++) {
+            const buff = buffs[i];
+            const type = buff.Type;
+
+            for (let s = 0; s < resizedSets.length; s++) resizedSets[s][0][type] = resizedSets[s][1];
+            for (let m = 0; m < resizedMain.length; m++) resizedMain[m][0][type] = resizedMain[m][1];
+            nameCache[type] = emptyText;
+            descCache[type] = emptyText;
+
+            const buffTexture = new ModTexture('Textures/' + buff.Texture);
+            if (buffTexture?.exists) {
+                texBuff[type] = buffTexture.asset.asset;
+            }
+
+            buff.SetDefaults();
+            buff.SetStaticDefaults();
+
+            buff.MenuCategories.push('ModIcon', 'all', Terraria.Main.debuff[type] ? 'debuff' : 'buff');
+            if (Terraria.Main.meleeBuff[type]) buff.MenuCategories.push('weaponBuff');
         }
     }
-    
-    static LoadBuff(buff) {
-        this.Count++;
-        buff.Buff = {};
-        const nextBuff = this.MAX_VANILLA_ID + this.Count + this.TypeOffset;
-        buff.Type = buff.Buff.type = nextBuff - 1;
-        this.ModTypes.add(buff.Type);
-        this.TypeToIndex[buff.Type] = this.Buffs.indexOf(buff);
-        
-        // Sets
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'IsWellFed', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'SortingPriorityFoodBuffs', nextBuff, 0);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'IsFedState', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'IsAnNPCWhipDebuff', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'TimeLeftDoesNotDecrease', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'CanBeRemovedByNetMessage', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'IsAFlaskBuff', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'BuffTimeIsExtendedWithGameDifficulty', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'BuffTimeIsExtendedByDeadCellsPotionStationBuff', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'NurseCannotRemoveDebuff', nextBuff, false);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'AddBuffTimeAdditivelyToCap', nextBuff, 0);
-        resizeArrayProperty(Terraria.ID.BuffID.Sets, 'MountType', nextBuff, -1);
-        
-        // Resize arrays
-        resizeArrayProperty(Terraria.Main, 'pvpBuff', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'persistentBuff', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'vanityPet', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'lightPet', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'meleeBuff', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'debuff', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'buffNoSave', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'buffNoTimeDisplay', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'buffDoubleApply', nextBuff, false);
-        resizeArrayProperty(Terraria.Main, 'buffAlpha', nextBuff, 0);
-        
-        addToArray(Terraria.Lang, '_buffNameCache', ModLocalization.empty());
-        addToArray(Terraria.Lang, '_buffDescriptionCache', ModLocalization.empty());
-        
-        const buffTexture = new ModTexture('Textures/' + buff.Texture);
-        if (buffTexture?.exists) {
-            resizeArrayProperty(Terraria.GameContent.TextureAssets, 'Buff', nextBuff, buffTexture.asset.asset);
-        }
-        
-        buff.SetDefaults();
-        buff.SetStaticDefaults();
-        
-        buff.MenuCategories.push('ModIcon');
-        buff.MenuCategories.push('all');
-        
-        if (Terraria.Main.debuff[buff.Type]) {
-            buff.MenuCategories.push('debuff');
-        } else {
-            buff.MenuCategories.push('buff');
-        }
-        if (Terraria.Main.meleeBuff[buff.Type]) buff.MenuCategories.push('weaponBuff');
-        
-        buff.PostStaticDefaults();
-    }
-    
-    // Automatic creation and addition to TL menus
+
     static AddToMenu(buff) {
         if (buff.MenuCategories.length > 0) {
             buff.MenuCategories = [...new Set(buff.MenuCategories)];
-            for (const category of buff.MenuCategories) {
-                if (this.TL_Categories.includes(category)) tl.cheatMenu.addBuffToCategory(category, buff.Type);
-                else {
+            for (let i = 0; i < buff.MenuCategories.length; i++) {
+                const category = buff.MenuCategories[i];
+                if (this.TL_Categories.includes(category)) {
+                    tl.cheatMenu.addBuffToCategory(category, buff.Type);
+                } else {
                     if (!this.MenuCategories[category]) {
                         const texture = `Textures/Icons/${category}.png`;
                         if (tl.file.exists(texture)) {
                             this.MenuCategories[category] = tl.cheatMenu.addBuffCategory(category, texture);
                         }
                     }
-                    if (this.MenuCategories[category]) tl.cheatMenu.addBuffToCategory(this.MenuCategories[category], buff.Type);
+                    if (this.MenuCategories[category]) {
+                        tl.cheatMenu.addBuffToCategory(this.MenuCategories[category], buff.Type);
+                    }
                 }
             }
         }
     }
-    
+
     static SetupContent() {
         this.LoadBuffs();
-        for (const buff of this.Buffs) {
-            buff.SetupContent();
+        const buffs = this.Buffs;
+        for (let i = 0; i < buffs.length; i++) {
+            buffs[i].SetupContent();
         }
     }
-    
+
     static PostSetupContent() {
         this.BuffCount = this.MAX_VANILLA_ID + ModLoader.ModData.BuffCount;
-        this.MinBuffID = Math.min(...[...this.ModTypes]);
-        this.MaxBuffID = Math.max(...[...this.ModTypes]);
-        
-        for (const buff of this.Buffs) {
-            buff.PostSetupContent();
+        if (this.ModTypes.size > 0) {
+            this.MinBuffID = Math.min(...this.ModTypes);
+            this.MaxBuffID = Math.max(...this.ModTypes);
         }
-    }
-    
-    static UpdatePlayer(player, buffIndex) {
-        const type = player.buffType[buffIndex];
-        if (this.isModType(type)) {
-            this.getModBuff(type)?.UpdatePlayer(player, buffIndex);
-        }
-    }
-    
-    static UpdateNPC(npc, buffIndex) {
-        const type = npc.buffType[buffIndex];
-        if (this.isModType(type)) {
-            this.getModBuff(type)?.UpdateNPC(npc, buffIndex);
-        }
-    }
-    
-    static ReApplyPlayer(player, buffTime, buffIndex) {
-        const type = player.buffType[buffIndex];
-        let result = true;
-        if (this.isModType(type)) {
-            result = this.getModBuff(type)?.ReApplyPlayer(player, buffTime, buffIndex) ?? true;
-        }
-        return result;
-    }
-    
-    static ApplyPlayer(player, buffType, buffTime) {
-        if (this.isModType(buffType)) {
-            this.getModBuff(buffType)?.ApplyPlayer(player, buffTime);
-        }
-    }
-    
-    static ApplyNPC(npc, buffType, buffTime) {
-        if (this.isModType(buffType)) {
-            this.getModBuff(buffType)?.ApplyNPC(npc, buffTime);
-        }
-    }
-    
-    static ReApplyNPC(npc, buffTime, buffIndex) {
-        const type = npc.buffType[buffIndex];
-        let result = true;
-        if (this.isModType(type)) {
-            result = this.getModBuff(type)?.ReApplyNPC(npc, buffTime, buffIndex) ?? true;
-        }
-        return result;
-    }
-    
-    static CanRemove(player, buffType, buffTime, buffIndex) {
-        const debuff = Terraria.Main.debuff[buffType];
-        let canRemove = !debuff;
-        if (this.isModType(buffType)) {
-            canRemove = this.getModBuff(buffType)?.CanRemove(player, buffTime, buffIndex, debuff) ?? canRemove;
-        }
-        return canRemove;
-    }
-    
-    static OnRemove(player, type, buffTime, buffIndex) {
-        if (this.isModType(type)) {
-            this.getModBuff(type)?.OnRemove(player, buffTime, buffIndex);
+
+        const buffs = this.Buffs;
+        for (let i = 0; i < buffs.length; i++) {
+            buffs[i].PostSetupContent();
         }
     }
 }

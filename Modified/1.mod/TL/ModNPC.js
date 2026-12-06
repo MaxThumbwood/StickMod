@@ -1,4 +1,4 @@
-import { Terraria, Modules } from './ModImports.js';
+import { Terraria } from './ModImports.js';
 import { NPCLoader } from './Loaders/NPCLoader.js';
 import { ModTexturedType } from './ModTexturedType.js';
 
@@ -331,6 +331,7 @@ export class ModNPC extends ModTexturedType {
     }
     
     static register(npc) {
+        if (!NPCLoader.BaseProto) NPCLoader.BaseProto = ModNPC.prototype;
         NPCLoader.register(new npc());
     }
     static isModType(type) { return NPCLoader.isModType(type); }

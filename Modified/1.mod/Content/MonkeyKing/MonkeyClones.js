@@ -4,6 +4,7 @@ import { ModPlayer } from './../../TL/ModPlayer.js';
 import { ModProjectile } from './../../TL/ModProjectile.js';
 import { ModSystem } from './../../TL/ModSystem.js';
 import { ModTexture } from './../../TL/ModTexture.js';
+import { registerPlayerDrawLayer } from './../Systems/HookHub.js';
 import { StickState, easeInOut, hostileNPCs, strikeNPC, GLOBAL_REACH } from './../Sticks/StickProjectile.js';
 import { fxTexture, drawFX, drawSmear, glow } from './../Sticks/StickFX.js';
 import { dust, sound } from './../Sticks/StickKit.js';
@@ -765,13 +766,10 @@ export function drawFnfPlayerAt(feetX, feetY, scaleX, scaleY, tilt = 0, targetFa
 
 export function initMonkeyCloneRenderer() {
     try {
-        const Layers = new NativeClass('Terraria.DataStructures', 'PlayerDrawLayers');
-        const sig = 'void DrawPlayer_RenderAllLayers(PlayerDrawSet drawinfo, Vector2[] positionalOffsets)';
-        Layers[sig].hook((original, info, offsets) => {
-            const result = original(info, offsets);
+        registerPlayerDrawLayer((info) => {
             try {
                 const p = info.drawPlayer;
-                if (!local(p) || Number(info.shadow) > 0.01) return result;
+                if (!local(p) || Number(info.shadow) > 0.01) return;
                 try { drawMonkeyElementPlayerFX(p); } catch (_) { }
 
                 // Snapshot the real player's layers whenever the FNF rhythm duel is active!
@@ -781,7 +779,8 @@ export function initMonkeyCloneRenderer() {
                         const cache = info.DrawDataCache, count = Number(info.DrawDataCacheCount);
                         if (pos && cache && Number.isInteger(count) && count > 0 && count <= 2048 &&
                             Math.hypot(pos.X - p.position.X, pos.Y - p.position.Y) <= 120) {
-                            const sx = Main.screenPosition.X, sy = Main.screenPosition.Y;
+                            const sp = Main.screenPosition;
+                            const sx = sp.X, sy = sp.Y;
                             const pScreenX = Number(pos.X) + p.width * 0.5 - sx;
                             const pScreenY = Number(pos.Y) + p.height * 0.5 - sy;
                             const snapParts = [];
@@ -812,15 +811,16 @@ export function initMonkeyCloneRenderer() {
                 }
 
                 const a = groups.get(p.whoAmI);
-                if (!a || !a.length) return result;
+                if (!a || !a.length) return;
                 const pos = info.Position;
-                if (!pos || Math.hypot(pos.X - p.position.X, pos.Y - p.position.Y) > 120) return result;
+                if (!pos || Math.hypot(pos.X - p.position.X, pos.Y - p.position.Y) > 120) return;
                 const cache = info.DrawDataCache, count = Number(info.DrawDataCacheCount);
                 if (!cache || !Number.isInteger(count) || count <= 0 || count > 2048) throw new Error('player draw layers unavailable');
 
                 const legFlags = detectLegLayers(p, cache, count);
 
-                const sx = Main.screenPosition.X, sy = Main.screenPosition.Y;
+                const sp = Main.screenPosition;
+                const sx = sp.X, sy = sp.Y;
                 const pScreenX = Number(pos.X) + p.width * 0.5 - sx;
                 const pScreenY = Number(pos.Y) + p.height * 0.5 - sy;
                 const pRot = Number(info.rotation) || Number(p.fullRotation) || 0;
@@ -885,7 +885,6 @@ export function initMonkeyCloneRenderer() {
                 rendererReady = false;
                 if (!renderWarned) { renderWarned = true; tl.log('[MonkeyKing] clone layers unavailable: ' + e); }
             }
-            return result;
         });
         rendererReady = true;
     } catch (e) {

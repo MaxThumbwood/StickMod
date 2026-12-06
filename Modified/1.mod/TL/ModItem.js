@@ -2,7 +2,6 @@ import { Terraria } from './ModImports.js';
 import { ItemLoader } from './Loaders/ItemLoader.js';
 import { ModRecipe } from './ModRecipe.js';
 import { ModTexturedType } from './ModTexturedType.js';
-import { ModLocalization } from './ModLocalization.js';
 
 export class ModItem extends ModTexturedType {
     static CommonMaxStack = 9999;
@@ -54,18 +53,6 @@ export class ModItem extends ModTexturedType {
     
     SetDefaults(item) {
         
-    }
-    
-    CloneDefaults(Type) {
-        if (Type > 0 && Type < ItemLoader.MAX_VANILLA_ID) {
-            const obj = Terraria.Item.new();
-            obj['void .ctor()']();
-            obj['void SetDefaults(int Type, ItemVariant variant)'](Type, null);
-            for (const key of ItemLoader.ItemProperties) {
-                if (obj[key] === null) continue;
-                this.Item[key] = obj[key];
-            }
-        }
     }
     
     // Used to override settings after SetStaticDefaults();
@@ -354,26 +341,6 @@ export class ModItem extends ModTexturedType {
         
     }
     
-    SetWingStats(
-        flyTime = 100,
-        flySpeedOverride = -1,
-        accelerationMultiplier = 1,
-        hasHoldDownHoverFeatures = false,
-        hoverFlySpeedOverride = -1,
-        hoverAccelerationMultiplier = 1
-    ) {
-        if (this.Item.wingSlot > 0) {
-            const stats = Terraria.DataStructures.WingStats.new();
-            stats.FlyTime = flyTime;
-            stats.AccRunSpeedOverride = flySpeedOverride;
-            stats.AccRunAccelerationMult = accelerationMultiplier;
-            stats.HasDownHoverStats = hasHoldDownHoverFeatures;
-            stats.DownHoverSpeedOverride = hoverFlySpeedOverride;
-            stats.DownHoverAccelerationMult = hoverAccelerationMultiplier;
-            Terraria.ID.ArmorIDs.Wing.Sets.Stats[this.Item.wingSlot] = stats;
-        }
-    }
-    
     WingMovement(item, player) {
         
     }
@@ -438,24 +405,6 @@ export class ModItem extends ModTexturedType {
         return new ModRecipe().SetResult(this.Type, stack);
     }
     
-    AddArmorSets() {
-        
-    }
-    
-    CreateArmorSet(head, body, legs, setBonusText = 'ArmorSetBonus.Empty', primaryPart = Terraria.DataStructures.ArmorSetBonus.PartType.None) {
-        ItemLoader.CreateArmorSet(head, body, legs, setBonusText, primaryPart);
-    }
-    
-    CreateArmorSets(headOptions = [], bodyOptions = [], legsOptions = [], setBonusText = 'ArmorSetBonus.Empty', primaryPart = Terraria.DataStructures.ArmorSetBonus.PartType.None) {
-        for (const head of headOptions) {
-            for (const body of bodyOptions) {
-                for (const legs of legsOptions) {
-                    ItemLoader.CreateArmorSet(head, body, legs, setBonusText, primaryPart);
-                }
-            }
-        }
-    }
-    
     static sellPrice(platinum = 0, gold = 0, silver = 0, copper = 0) {
         return Terraria.Item.sellPrice(platinum, gold, silver, copper);
     }
@@ -464,6 +413,7 @@ export class ModItem extends ModTexturedType {
     }
     
     static register(item) {
+        if (!ItemLoader.BaseProto) ItemLoader.BaseProto = ModItem.prototype;
         ItemLoader.register(new item());
     }
     static isModType(type) { return ItemLoader.isModType(type); }

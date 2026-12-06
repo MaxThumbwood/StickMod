@@ -1,23 +1,17 @@
-import { Terraria, Microsoft } from './../ModImports.js';
+import { Terraria } from './../ModImports.js';
 import { ModLoader } from './../Core/ModLoader.js';
 import { ModTexture } from './../ModTexture.js';
 import { ModLocalization } from './../ModLocalization.js';
 import { GlobalProjectile } from './../GlobalProjectile.js';
 
-function cloneResizedSetLastItem(array, newSize, value) {
-    const resized = array.cloneResized(newSize);
-    if (value != null) resized[newSize - 1] = value;
-    return resized;
-}
-
-function resizeArrayProperty(propertyHolder, propertyName, newSize, value) {
-    propertyHolder[propertyName] = cloneResizedSetLastItem(propertyHolder[propertyName], newSize, value);
-}
-
-function addToArray(propertyHolder, propertyName, value) {
-    const array = propertyHolder[propertyName];
-    const arrayLength = array.length;
-    propertyHolder[propertyName] = cloneResizedSetLastItem(array, arrayLength + 1, value);
+function ensureArraySize(holder, prop, size) {
+    const arr = holder[prop];
+    if (arr.length < size) {
+        const resized = arr.cloneResized(size);
+        holder[prop] = resized;
+        return resized;
+    }
+    return arr;
 }
 
 export class ProjectileLoader {
@@ -29,7 +23,22 @@ export class ProjectileLoader {
     static IndexByName = {};
     static TypeToIndex = {};
     static ProjectileCount = this.MAX_VANILLA_ID + this.Count;
-    
+
+    // Precomputed override capability sets & filtered global lists
+    static BaseProto = null;
+    static HasPreDraw = new Set();
+    static HasAI = new Set();
+    static HasOnSpawn = new Set();
+    static HasColliding = new Set();
+    static HasCanDamage = new Set();
+    static HasOnHitNPC = new Set();
+    static HasOnHitPlayer = new Set();
+    static HasOnKill = new Set();
+
+    static _gOnHitNPC = [];
+    static _gOnHitPlayer = [];
+    static _gOnKill = [];
+
     static isModProjectile(proj) { return this.isModType(proj.type); }
     static isModType(type) { return this.ModTypes.has(type); }
     static getByName(name) { return this.Projectiles[this.IndexByName[name]]; }
@@ -45,353 +54,161 @@ export class ProjectileLoader {
         ProjectileLoader.Projectiles.push(proj);
         this.IndexByName[proj.constructor.name] = next;
     }
-    
-    static ProjectileProperties = [
-        'ownerHitCheckDistance',
-        'counterweight',
-        'sentry',
-        'arrow',
-        'bobber',
-        'numHits',
-        'netImportant',
-        'manualDirectionChange',
-        'decidesManualFallThrough',
-        'shouldFallThrough',
-        'bannerIdToRespondTo',
-        'stopsDealingDamageAfterPenetrateHits',
-        'localNPCHitCooldown',
-        'idStaticNPCHitCooldown',
-        'usesLocalNPCImmunity',
-        'usesIDStaticNPCImmunity',
-        'usesOwnerMeleeHitCD',
-        'appliesImmunityTimeOnSingleHits',
-        'noDropItem',
-        'minion',
-        'minionSlots',
-        'soundDelay',
-        'spriteDirection',
-        'melee',
-        'ranged',
-        'magic',
-        'ownerHitCheck',
-        'drawLayer',
-        'usesOwnerLight',
-        'hide',
-        'ignoreWater',
-        'hostile',
-        'reflected',
-        'netUpdate',
-        'netUpdate2',
-        'netSpam',
-        'numUpdates',
-        'extraUpdates',
-        'restrikeDelay',
-        'light',
-        'penetrate',
-        'tileCollide',
-        'aiStyle',
-        'alpha',
-        'rotation',
-        'scale',
-        'timeLeft',
-        'friendly',
-        'damage',
-        'originalDamage',
-        'knockBack',
-        'miscText',
-        'coldDamage',
-        'noEnchantments',
-        'noEnchantmentVisuals',
-        'trap',
-        'npcProj',
-        'originatedFromActivableTile',
-        'tagEffectType',
-        'bonusTagDamage',
-        'armorPenetration',
-        'bonusCritChance',
-        'hostileDamageScaling'
-    ];
-    
+
+    static _initGlobalDispatch() {
+        const gp = GlobalProjectile.RegisteredProjectiles;
+        const proto = GlobalProjectile.prototype;
+        this._gOnHitNPC = [];
+        this._gOnHitPlayer = [];
+        this._gOnKill = [];
+        for (let i = 0; i < gp.length; i++) {
+            const g = gp[i];
+            if (!g) continue;
+            if (g.OnHitNPC !== proto.OnHitNPC) this._gOnHitNPC.push(g);
+            if (g.OnHitPlayer !== proto.OnHitPlayer) this._gOnHitPlayer.push(g);
+            if (g.OnKill !== proto.OnKill) this._gOnKill.push(g);
+        }
+    }
+
     static LoadProjectiles() {
+        const projs = this.Projectiles;
+        const len = projs.length;
+        if (len === 0) return;
+
         this.TypeOffset = ModLoader.ModData.ProjectileCount ?? 0;
-        for (const proj of this.Projectiles) {
-            this.LoadProjectile(proj);
+
+        // Pass 1: register all projectile IDs and find final size
+        let maxType = this.MAX_VANILLA_ID;
+        for (let i = 0; i < len; i++) {
+            const proj = projs[i];
+            this.Count++;
+            proj.Projectile = {};
+            proj.Type = proj.Projectile.type = tl.projectile.registerNew(proj.constructor.name);
+            this.ModTypes.add(proj.Type);
+            this.TypeToIndex[proj.Type] = i;
+            if (proj.Type > maxType) maxType = proj.Type;
+        }
+
+        const finalSize = maxType + 1;
+
+        // Pass 2: resize all native C# arrays ONCE instead of 246 times
+        const projHostile = ensureArraySize(Terraria.Main, 'projHostile', finalSize);
+        const projHook = ensureArraySize(Terraria.Main, 'projHook', finalSize);
+        ensureArraySize(Terraria.Main, 'projPet', finalSize);
+        ensureArraySize(Terraria.Main, 'projFrames', finalSize);
+        const nameCache = ensureArraySize(Terraria.Lang, '_projectileNameCache', finalSize);
+
+        const base = this.BaseProto;
+
+        // Pass 3: initialize textures, defaults, localization, and capability sets
+        for (let i = 0; i < len; i++) {
+            const proj = projs[i];
+            const type = proj.Type;
+
+            this.SetupTextures(proj);
+            proj.SetDefaults();
+            proj.SetStaticDefaults();
+
+            if (proj.Projectile.hostile) projHostile[type] = true;
+            if (proj.Projectile.aiStyle === 7) projHook[type] = true;
+            nameCache[type] = ModLocalization.getTranslationProjectileName(type);
+
+            if (proj.Projectile.width === undefined || proj.Projectile.height === undefined) {
+                const projTexture = Terraria.GameContent.TextureAssets.Projectile[type].Value;
+                if (proj.Projectile.width === undefined) proj.Projectile.width = projTexture.Width;
+                if (proj.Projectile.height === undefined) proj.Projectile.height = projTexture.Height;
+            }
+
+            if (!base || proj.PreDraw !== base.PreDraw) this.HasPreDraw.add(type);
+            if (!base || proj.AI !== base.AI) this.HasAI.add(type);
+            if (!base || proj.OnSpawn !== base.OnSpawn) this.HasOnSpawn.add(type);
+            if (!base || proj.Colliding !== base.Colliding) this.HasColliding.add(type);
+            if (!base || proj.CanDamage !== base.CanDamage) this.HasCanDamage.add(type);
+            if (!base || proj.OnHitNPC !== base.OnHitNPC) this.HasOnHitNPC.add(type);
+            if (!base || proj.OnHitPlayer !== base.OnHitPlayer) this.HasOnHitPlayer.add(type);
+            if (!base || proj.OnKill !== base.OnKill) this.HasOnKill.add(type);
         }
     }
-    
-    static LoadProjectile(proj) {
-        this.Count++;
-        proj.Projectile = {};
-        proj.Type = proj.Projectile.type = tl.projectile.registerNew(proj.constructor.name);
-        this.ModTypes.add(proj.Type);
-        const nextProjectile = proj.Type + 1;
-        this.TypeToIndex[proj.Type] = this.Projectiles.indexOf(proj);
-        
-        resizeArrayProperty(Terraria.Main, 'projHostile', nextProjectile);
-        resizeArrayProperty(Terraria.Main, 'projHook', nextProjectile);
-        resizeArrayProperty(Terraria.Main, 'projPet', nextProjectile);
-        resizeArrayProperty(Terraria.Main, 'projFrames', nextProjectile);
-        
-        addToArray(Terraria.Lang, '_projectileNameCache', ModLocalization.empty());
-        
-        //resizeArrayProperty(Terraria.Projectile, 'perIDStaticNPCImmunity', nextProjectile);
-        
-        this.SetupTextures(proj);
-        
-        proj.SetDefaults();
-        proj.SetStaticDefaults();
-        
-        if (proj.Projectile.hostile) {
-            Terraria.Main.projHostile[proj.Type] = true;
-        }
-        if (proj.Projectile.aiStyle === Terraria.ID.ProjAIStyleID.Hook) {
-            Terraria.Main.projHook[proj.Type] = true;
-        }
-        Terraria.Lang._projectileNameCache[proj.Type] = ModLocalization.getTranslationProjectileName(proj.Type);
-        
-        const projTexture = Terraria.GameContent.TextureAssets.Projectile[proj.Type].Value;
-        if (proj.Projectile.width == undefined) proj.Projectile.width = projTexture.Width;
-        if (proj.Projectile.height == undefined) proj.Projectile.height = projTexture.Height;
-        
-        proj.PostStaticDefaults();
-    }
-    
+
     static SetupContent() {
+        this._initGlobalDispatch();
         this.LoadProjectiles();
         ModLoader.ModData.ProjectileCount += this.Count;
-        for (const proj of this.Projectiles) {
-            proj?.SetupContent();
+        const projs = this.Projectiles;
+        for (let i = 0; i < projs.length; i++) {
+            projs[i]?.SetupContent();
         }
     }
-    
+
     static PostSetupContent() {
         this.ProjectileCount = this.MAX_VANILLA_ID + ModLoader.ModData.ProjectileCount;
-        for (const proj of this.Projectiles) {
-            proj?.PostSetupContent();
+        const projs = this.Projectiles;
+        for (let i = 0; i < projs.length; i++) {
+            projs[i]?.PostSetupContent();
         }
     }
-    
+
     static SetupTextures(proj) {
         if (!proj.Texture?.startsWith('Textures/')) {
             proj.Texture = 'Textures/' + proj.Texture;
         }
-        
+
         const projTexture = new ModTexture(proj.Texture, proj.horizontalFrames, proj.frameCount, proj.ticksPerFrame);
         if (projTexture?.exists) {
             Terraria.GameContent.TextureAssets.Projectile[proj.Type] = projTexture.asset.asset;
         }
-        
-        // _Glow
-        const projGlowTexture = new ModTexture(`${proj.Texture}_Glow`);
-        if (projGlowTexture?.exists) {
-            const newIndex = Terraria.GameContent.TextureAssets.GlowMask.length;
-            const newSize = newIndex + 1;
-            resizeArrayProperty(Terraria.GameContent.TextureAssets, 'GlowMask', newSize, projGlowTexture.asset.asset);
-            proj.Projectile.glowMask = newIndex;
-        }
     }
-    
-    static SetDefaults(proj) {
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.SetDefaults(proj);
-        }
-    }
-    
+
     static OnSpawn(proj) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.OnSpawn(proj);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.OnSpawn(proj);
-        }
+        this.Projectiles[this.TypeToIndex[proj.type]]?.OnSpawn(proj);
     }
-    
-    static PreAI(proj) {
-        let value = true;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.PreAI(proj) ?? true;
-        }
-        if (GlobalProjectile.RegisteredProjectiles.some(gP => (gP?.PreAI(proj) ?? true) === false)) {
-            value = false;
-        }
-        return value;
-    }
-    
+
     static AI(proj) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.AI(proj);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.AI(proj);
-        }
+        this.Projectiles[this.TypeToIndex[proj.type]]?.AI(proj);
     }
-    
-    static PreKill(proj, timeLeft) {
-        let value = true;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.PreKill(proj, timeLeft) ?? true;
-        }
-        if (GlobalProjectile.RegisteredProjectiles.some(gP => (gP?.PreKill(proj, timeLeft) ?? true) === false)) {
-            value = false;
-        }
-        return value;
-    }
-    
+
     static OnKill(proj, timeLeft) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.OnKill(proj, timeLeft);
+        const type = proj.type;
+        if (this.HasOnKill.has(type)) {
+            this.Projectiles[this.TypeToIndex[type]]?.OnKill(proj, timeLeft);
         }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.OnKill(proj, timeLeft);
+        const gp = this._gOnKill;
+        for (let i = 0; i < gp.length; i++) {
+            gp[i].OnKill(proj, timeLeft);
         }
     }
-    
+
     static Colliding(proj, myRect, targetRect) {
-        let value = null;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.Colliding(proj, myRect, targetRect);
-        }
-        return value;
+        return this.Projectiles[this.TypeToIndex[proj.type]]?.Colliding(proj, myRect, targetRect);
     }
-    
-    static OnTileCollide(proj, hitDirection) {
-        let value = true;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.OnTileCollide(proj, hitDirection) ?? true;
-        }
-        return value;
-    }
-    
-    static CanCutTiles(proj) {
-        let value = null;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.CanCutTiles(proj);
-        }
-        if (GlobalProjectile.RegisteredProjectiles.some(gP => (gP?.CanCutTiles(proj) ?? true) === false)) {
-            value = false;
-        }
-        return value;
-    }
-    
-    static CutTiles(proj) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.CutTiles(proj);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.CutTiles(proj);
-        }
-    }
-    
+
     static OnHitNPC(proj, npc) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.OnHitNPC(proj, npc);
+        const type = proj.type;
+        if (this.HasOnHitNPC.has(type)) {
+            this.Projectiles[this.TypeToIndex[type]]?.OnHitNPC(proj, npc);
         }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.OnHitNPC(proj, npc);
+        const gp = this._gOnHitNPC;
+        for (let i = 0; i < gp.length; i++) {
+            gp[i].OnHitNPC(proj, npc);
         }
     }
-    
+
     static OnHitPlayer(proj, player) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.OnHitPlayer(proj, player);
+        const type = proj.type;
+        if (this.HasOnHitPlayer.has(type)) {
+            this.Projectiles[this.TypeToIndex[type]]?.OnHitPlayer(proj, player);
         }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj?.OnHitPlayer(proj, player);
+        const gp = this._gOnHitPlayer;
+        for (let i = 0; i < gp.length; i++) {
+            gp[i].OnHitPlayer(proj, player);
         }
     }
-    
-    static ApplyShader(proj) {
-        let value = null;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.ApplyShader(proj);
-        }
-        return value;
-    }
-    
-    static GetAlpha(proj, color) {
-        let value = color;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.GetAlpha(proj, value) ?? value;
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            value = gProj?.GetAlpha(proj, value) ?? value;
-        }
-        return value;
-    }
-    
+
     static PreDraw(proj, lightColor) {
-        let value = true;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.PreDraw(proj, lightColor) ?? value;
-        }
-        if (GlobalProjectile.RegisteredProjectiles.some(gP => (gP?.PreDraw(proj, lightColor) ?? true) === false)) {
-            value = false;
-        }
-        return value;
+        return this.Projectiles[this.TypeToIndex[proj.type]]?.PreDraw(proj, lightColor) ?? true;
     }
-    
-    static PostDraw(proj, lightColor) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.PostDraw(proj, lightColor);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj.PostDraw(proj, lightColor);
-        }
-    }
-    
+
     static CanDamage(proj) {
-        let value = true;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type)?.CanDamage(proj) ?? true;
-        }
-        if (GlobalProjectile.RegisteredProjectiles.some(gP => (gP?.CanDamage(proj) ?? true) === false)) {
-            value = false;
-        }
-        return value;
-    }
-    
-    static ModifyDamageHitbox(proj, hitbox) {
-        if (this.isModType(proj.type)) {
-            this.getModProjectile(proj.type)?.ModifyDamageHitbox(proj, hitbox);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            gProj.ModifyDamageHitbox(proj, hitbox);
-        }
-        return hitbox;
-    }
-    
-    static CanUseGrapple(player, type) {
-        let value = true;
-        if (this.isModType(type)) {
-            value = this.getModProjectile(type).CanUseGrapple(player, type) ?? true;
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            const _value = gProj.CanUseGrapple(player, type) ?? value;
-            if (value !== false) value = _value;
-        }
-        return value;
-    }
-    
-    static UseGrapple(player, type) {
-        if (this.isModType(type)) {
-            return this.getModProjectile(type).UseGrapple(player, type) ?? type;
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            type = gProj.UseGrapple(player, type) ?? type;
-        }
-        return type;
-    }
-    
-    static GrappleCanLatchOnTo(proj, tile, originalValue) {
-        const player = Terraria.Main.player[proj.owner];
-        let value = null;
-        if (this.isModType(proj.type)) {
-            value = this.getModProjectile(proj.type).GrappleCanLatchOnTo(proj, player, tile);
-        }
-        for (const gProj of GlobalProjectile.RegisteredProjectiles) {
-            const _value = gProj.GrappleCanLatchOnTo(proj, player, tile);
-            if ((value || value === null) && _value !== null) value = _value;
-        }
-        return value ?? originalValue;
+        return this.Projectiles[this.TypeToIndex[proj.type]]?.CanDamage(proj) ?? true;
     }
 }

@@ -3,6 +3,8 @@ import { ModNPC } from './../../TL/ModNPC.js';
 import { ModProjectile } from './../../TL/ModProjectile.js';
 import { ModSystem } from './../../TL/ModSystem.js';
 import { ModTexture } from './../../TL/ModTexture.js';
+import { NPCHooks } from './../../TL/Hooks/NPC.js';
+import { registerPlayerDrawLayer } from './../Systems/HookHub.js';
 import { fxTexture } from './../Sticks/StickFX.js';
 import { sound, dust } from './../Sticks/StickKit.js';
 
@@ -837,45 +839,32 @@ export function InitReimuDanmaku() {
     if (installed) return;
     installed = true;
 
-    // 1. Draw Hakurei Barrier Arena inside proven Main.DrawNPCs(false) world pass (already-open SpriteBatch)
-    try {
-        Main['void DrawNPCs(bool behindTiles)'].hook((original, self, behindTiles) => {
-            original(self || Main.instance, behindTiles);
-            if (!behindTiles && (session.active || session.bursts.length > 0)) {
-                drawDanmakuBarrier();
-                // Fallback: if player overlay pass didn't run recently (e.g. player dead/hidden), still draw bullets!
-                const curTick = Number(Main.GameUpdateCount) || 0;
-                if (curTick - lastPlayerPassTick > 3) {
-                    drawDanmakuForeground(Main.LocalPlayer);
-                }
+    // 1. Draw Hakurei Barrier Arena inside shared NPCHooks DrawNPCs(false) world pass
+    NPCHooks.registerPostDrawOverTiles(() => {
+        if (session.active || session.bursts.length > 0) {
+            drawDanmakuBarrier();
+            // Fallback: if player overlay pass didn't run recently (e.g. player dead/hidden), still draw bullets!
+            const curTick = Number(Main.GameUpdateCount) || 0;
+            if (curTick - lastPlayerPassTick > 3) {
+                drawDanmakuForeground(Main.LocalPlayer);
             }
-        });
-    } catch (e) {
-        tl.log('[Reimu] DrawNPCs hook unavailable: ' + e);
-    }
+        }
+    });
 
     // 2. Draw Beams, Bullets, Sparks & Glowing Touhou Hitbox Dot RIGHT ON TOP of the player!
-    try {
-        const Layers = new NativeClass('Terraria.DataStructures', 'PlayerDrawLayers');
-        const sig = 'void DrawPlayer_RenderAllLayers(PlayerDrawSet drawinfo, Vector2[] positionalOffsets)';
-        Layers[sig].hook((original, info, offsets) => {
-            const result = original(info, offsets);
-            if (!session.active && session.bursts.length === 0) return result;
-            try {
-                const p = info.drawPlayer;
-                if (!p || !p.active || p.dead || p.whoAmI !== Main.myPlayer || Number(info.shadow) > 0.01) return result;
-                const pos = info.Position;
-                if (!pos || Math.hypot(Number(pos.X) - p.position.X, Number(pos.Y) - p.position.Y) > 120) return result;
-                lastPlayerPassTick = Number(Main.GameUpdateCount) || 0;
-                drawDanmakuForeground(p);
-            } catch (e) {
-                if (!drawWarned) { drawWarned = true; tl.log('[Reimu] player-layer danmaku error: ' + e); }
-            }
-            return result;
-        });
-    } catch (e) {
-        tl.log('[Reimu] PlayerDrawLayers hook unavailable: ' + e);
-    }
+    registerPlayerDrawLayer((info) => {
+        if (!session.active && session.bursts.length === 0) return;
+        try {
+            const p = info.drawPlayer;
+            if (!p || !p.active || p.dead || p.whoAmI !== Main.myPlayer || Number(info.shadow) > 0.01) return;
+            const pos = info.Position;
+            if (!pos || Math.hypot(Number(pos.X) - p.position.X, Number(pos.Y) - p.position.Y) > 120) return;
+            lastPlayerPassTick = Number(Main.GameUpdateCount) || 0;
+            drawDanmakuForeground(p);
+        } catch (e) {
+            if (!drawWarned) { drawWarned = true; tl.log('[Reimu] player-layer danmaku error: ' + e); }
+        }
+    });
 }
 
 // ---------------- /reimu Debug Chat Command & World Cleanup System ----------------
