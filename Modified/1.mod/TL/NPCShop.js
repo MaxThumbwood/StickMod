@@ -38,7 +38,7 @@ export class NPCShop {
         for (let i = 0; i < 40; i++) {
             if (this.item[i]?.type === type) {
                 if (this.item[i].stack <= stack) {
-                    this.item[i].TurnToAir(true);
+                    this.item[i].TurnToAir();
                 } else {
                     this.item[i].stack -= stack;
                 }
@@ -52,10 +52,10 @@ export class NPCShop {
         slot = Math.max(0, Math.min(slot, 39));
         if (type !== null) {
             if (this.item[slot]?.type === type) {
-                this.item[slot].TurnToAir(true);
+                this.item[slot].TurnToAir();
             }
         } else if (this.item[slot]?.type) {
-            this.item[slot].TurnToAir(true);
+            this.item[slot].TurnToAir();
         }
     }
     
@@ -86,7 +86,7 @@ export class NPCShop {
     Clear() {
         for (let i = 0; i < 40; i++) {
             if (this.item[i]?.type) {
-                this.item[i].TurnToAir(true);
+                this.item[i].TurnToAir();
             }
         }
     }

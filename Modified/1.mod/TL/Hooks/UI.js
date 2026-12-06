@@ -26,7 +26,7 @@ export class UIHooks {
                     const item = inv[i];
                     if (item && item.type >= maxVanilla && item.stack > 0 && !item.favorited) {
                         saved.push(item.Clone());
-                        item.TurnToAir(false);
+                        item.TurnToAir();
                     }
                 }
                 if (saved.length === 0) {
