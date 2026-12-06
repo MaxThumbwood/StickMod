@@ -27,12 +27,13 @@ Multiplayer isn't really tested yet, so play single player first. If you run int
 - `Modified/1.mod/Register/`: content registration.
 - `Modified/1.mod/Textures/`: compressed item, NPC, projectile, and UI sprites.
 - `Modified/1.mod/TL/`: TL Pro framework files.
-- `CREDITS.txt`: full credits and usage terms.
+- `CREDITS.txt`: full credits and acknowledgements.
+- `LICENSE`: license and usage terms.
 
 ## Credits and usage
 
 Made by Maxthumbwood. The TL framework comes from the TL Pro ExampleMod by GST378 and Animatak_, which is based on tModLoader, and the mod also builds on work from the Terraria Mobile modding community. Check [CREDITS.txt](CREDITS.txt) for the full list.
 
-You can play and share this mod all you want, just credit me as the original creator. Don't reupload it under another name or claim it as yours cause it's not. All rights reserved.
+You can use, play, modify, and share this mod however you want, just credit Maxthumbwood as the original creator. You can't redistribute or reupload it under your own name or a different name, or claim it as yours. See [LICENSE](LICENSE) for the full terms.
 
 This is a fan-made mod and is not affiliated with Re-Logic or 505 Games. Terraria is a trademark of Re-Logic.
