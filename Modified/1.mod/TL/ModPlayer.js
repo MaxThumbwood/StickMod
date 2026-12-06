@@ -304,7 +304,8 @@ export class ModPlayer {
     }
     
     static register(player) {
-        PlayerLoader.RegisteredPlayers.push(new player());
+        if (!PlayerLoader.BaseProto) PlayerLoader.BaseProto = ModPlayer.prototype;
+        PlayerLoader.register(new player());
     }
     static getAll() {
         return PlayerLoader?.RegisteredPlayers ?? [];

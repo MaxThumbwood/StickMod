@@ -35,16 +35,9 @@ export class ModSystem {
         return true;
     }
     
-    static SetTimeout(cb, delay) {
-        SystemLoader.SetTimeout(cb, delay);
-    }
-    
-    static SetInterval(cb, interval, stopCondition = null) {
-        SystemLoader.SetInterval(cb, interval, stopCondition);
-    }
-    
     static register(system) {
-        SystemLoader.RegisteredSystems.push(new system());
+        if (!SystemLoader.BaseProto) SystemLoader.BaseProto = ModSystem.prototype;
+        SystemLoader.register(new system());
     }
     static getByName(name) { return SystemLoader.getByName(name); }
 }

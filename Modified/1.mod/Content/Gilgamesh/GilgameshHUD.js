@@ -1,6 +1,7 @@
 import { Terraria, Modules } from './../../TL/ModImports.js';
 import { fxTexture } from './../Sticks/StickFX.js';
 import { getGilState, tickGilEffects, rgba } from './GilgameshEngine.js';
+import { registerInterfaceLayerDraw, registerUIStateUpdate } from './../Systems/HookHub.js';
 
 const { Main, Utils } = Terraria;
 const { Color, Rectangle, Vector2 } = Modules;
@@ -219,27 +220,18 @@ function ensureLayer() {
 export function InitGilgameshHUD() {
     if (installed) return;
     installed = true;
-    try {
-        LegacyGameInterfaceLayer['bool DrawSelf()'].hook((original, ...args) => {
-            let name = '';
-            try { name = args[0].Name; } catch (_) { }
-            if (name !== LAYER_NAME) return original(...args);
-            try {
-                drawGilHud();
-            } catch (e) {
-                if (!warned) { warned = true; tl.log('[Gilgamesh] HUD draw error: ' + e); }
-            }
-            return true; // Non-blocking: mobile controls & hotbar stay responsive!
-        });
-        Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
-            const res = original(...args);
-            try {
-                if (!layer || ++tick % 120 === 0) ensureLayer();
-                if (!Main.gameMenu && !Main.gamePaused) tickGilEffects();
-            } catch (_) { }
-            return res;
-        });
-    } catch (e) {
-        tl.log('[Gilgamesh] HUD hook unavailable: ' + e);
-    }
+    registerInterfaceLayerDraw(LAYER_NAME, () => {
+        try {
+            drawGilHud();
+        } catch (e) {
+            if (!warned) { warned = true; tl.log('[Gilgamesh] HUD draw error: ' + e); }
+        }
+        return true; // Non-blocking: mobile controls & hotbar stay responsive!
+    });
+    registerUIStateUpdate(null, () => {
+        try {
+            if (!layer || ++tick % 120 === 0) ensureLayer();
+            if (!Main.gameMenu && !Main.gamePaused) tickGilEffects();
+        } catch (_) { }
+    });
 }

@@ -2,6 +2,8 @@ import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModNPC } from './../../TL/ModNPC.js';
 import { ModSystem } from './../../TL/ModSystem.js';
 import { ModTexture } from './../../TL/ModTexture.js';
+import { NPCHooks } from './../../TL/Hooks/NPC.js';
+import { registerPlayerDrawLayer } from './../Systems/HookHub.js';
 import { fxTexture } from './../Sticks/StickFX.js';
 import { sound, dust, light } from './../Sticks/StickKit.js';
 
@@ -1179,44 +1181,31 @@ export function InitGilgameshEngine() {
     if (installed) return;
     installed = true;
 
-    // 1. Background world pass via proven Main.DrawNPCs(false) (NEVER hook Main.DrawDust!)
-    try {
-        Main['void DrawNPCs(bool behindTiles)'].hook((original, self, behindTiles) => {
-            original(self || Main.instance, behindTiles);
-            if (!behindTiles && hasAnyGilVisuals()) {
-                drawGilWorldBackground();
-                const curTick = Number(Main.GameUpdateCount) || 0;
-                if (curTick - lastPlayerPassTick > 3) {
-                    drawGilWorldForeground(Main.LocalPlayer);
-                }
+    // 1. Background world pass via shared NPCHooks DrawNPCs(false)
+    NPCHooks.registerPostDrawOverTiles(() => {
+        if (hasAnyGilVisuals()) {
+            drawGilWorldBackground();
+            const curTick = Number(Main.GameUpdateCount) || 0;
+            if (curTick - lastPlayerPassTick > 3) {
+                drawGilWorldForeground(Main.LocalPlayer);
             }
-        });
-    } catch (e) {
-        tl.log('[Gilgamesh] DrawNPCs hook unavailable: ' + e);
-    }
+        }
+    });
 
-    // 2. Foreground world pass RIGHT ON TOP of the player via proven PlayerDrawLayers!
-    try {
-        const Layers = new NativeClass('Terraria.DataStructures', 'PlayerDrawLayers');
-        const sig = 'void DrawPlayer_RenderAllLayers(PlayerDrawSet drawinfo, Vector2[] positionalOffsets)';
-        Layers[sig].hook((original, info, offsets) => {
-            const result = original(info, offsets);
-            if (!hasAnyGilVisuals()) return result;
-            try {
-                const p = info.drawPlayer;
-                if (!p || !p.active || p.dead || p.whoAmI !== Main.myPlayer || Number(info.shadow) > 0.01) return result;
-                const pos = info.Position;
-                if (!pos || Math.hypot(Number(pos.X) - p.position.X, Number(pos.Y) - p.position.Y) > 120) return result;
-                lastPlayerPassTick = Number(Main.GameUpdateCount) || 0;
-                drawGilWorldForeground(p);
-            } catch (e) {
-                if (!drawWarned) { drawWarned = true; tl.log('[Gilgamesh] player-layer draw error: ' + e); }
-            }
-            return result;
-        });
-    } catch (e) {
-        tl.log('[Gilgamesh] PlayerDrawLayers hook unavailable: ' + e);
-    }
+    // 2. Foreground world pass RIGHT ON TOP of the player via shared PlayerDrawLayers!
+    registerPlayerDrawLayer((info) => {
+        if (!hasAnyGilVisuals()) return;
+        try {
+            const p = info.drawPlayer;
+            if (!p || !p.active || p.dead || p.whoAmI !== Main.myPlayer || Number(info.shadow) > 0.01) return;
+            const pos = info.Position;
+            if (!pos || Math.hypot(Number(pos.X) - p.position.X, Number(pos.Y) - p.position.Y) > 120) return;
+            lastPlayerPassTick = Number(Main.GameUpdateCount) || 0;
+            drawGilWorldForeground(p);
+        } catch (e) {
+            if (!drawWarned) { drawWarned = true; tl.log('[Gilgamesh] player-layer draw error: ' + e); }
+        }
+    });
 }
 
 // ---------------- /gilgamesh Debug Chat Command & Cleanup System ----------------

@@ -1,6 +1,3 @@
-import { Terraria } from './ModImports.js';
-import { NPCLoader } from './Loaders/NPCLoader.js';
-
 export class NPCLoot {
     npcNetId = null;
     itemDropDatabase = null;

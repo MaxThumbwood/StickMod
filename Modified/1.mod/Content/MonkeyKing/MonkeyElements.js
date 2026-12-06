@@ -64,26 +64,47 @@ export class MonkeyFreezeGlobal extends GlobalNPC {
     }
 }
 
-/** Finds nearby water tiles within `range` tiles (default 25 = 400px). Returns closest water world pos or null. */
+const waterCache = new Map(); // whoAmI -> { tick, cx, cy, res }
+
+/** Finds nearby water tiles within `range` tiles (default 25 = 400px). Uses expanding rings + short cache. */
 export function nearbyWater(p, range = 25) {
     const c = p.Center, cx = Math.floor(c.X / 16), cy = Math.floor(c.Y / 16);
+    const id = p.whoAmI, t = time();
+    const cached = waterCache.get(id);
+    if (cached && t - cached.tick < 12 && Math.abs(cached.cx - cx) <= 2 && Math.abs(cached.cy - cy) <= 2) {
+        return cached.res;
+    }
+    const maxX = Main.maxTilesX - 1, maxY = Main.maxTilesY - 1;
+    const maxR2 = range * range;
+    const probe = new TileData(0, 0);
     let best = null, bd = Infinity;
-    for (let dx = -range; dx <= range; dx++) {
-        for (let dy = -range; dy <= range; dy++) {
-            const d = dx * dx + dy * dy;
-            if (d > range * range || d >= bd) continue;
-            const x = cx + dx, y = cy + dy;
-            if (x < 1 || y < 1 || x >= Main.maxTilesX - 1 || y >= Main.maxTilesY - 1) continue;
-            try {
-                const tile = new TileData(x, y);
-                if (tile.liquid < 32) continue;
-                const raw = tile.tile;
-                if (!raw || raw['byte liquidType()']() !== 0) continue;
-                best = { X: x * 16 + 8, Y: y * 16 + 8 };
-                bd = d;
-            } catch (_) { }
+
+    const checkTile = (x, y, d) => {
+        if (d > maxR2 || d >= bd || x < 1 || y < 1 || x >= maxX || y >= maxY) return;
+        try {
+            probe.Initialize(x, y);
+            if (probe.liquid < 32) return;
+            const raw = probe.tile;
+            if (!raw || raw['byte liquidType()']() !== 0) return;
+            best = { X: x * 16 + 8, Y: y * 16 + 8 };
+            bd = d;
+        } catch (_) { }
+    };
+
+    checkTile(cx, cy, 0);
+    for (let r = 1; r <= range && r * r < bd; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+            const d2 = dx * dx + r * r;
+            checkTile(cx + dx, cy - r, d2);
+            checkTile(cx + dx, cy + r, d2);
+        }
+        for (let dy = -r + 1; dy <= r - 1; dy++) {
+            const d2 = r * r + dy * dy;
+            checkTile(cx - r, cy + dy, d2);
+            checkTile(cx + r, cy + dy, d2);
         }
     }
+    waterCache.set(id, { tick: t, cx, cy, res: best });
     return best;
 }
 
@@ -470,7 +491,7 @@ export class MonkeyElementPlayer extends ModPlayer {
 
 export class MonkeyElementSystem extends ModSystem {
     OnWorldUnload() {
-        wind.clear(); windCharge.clear(); flying.clear(); grace.clear(); frozen.clear(); boltMeta.clear();
+        wind.clear(); windCharge.clear(); flying.clear(); grace.clear(); frozen.clear(); boltMeta.clear(); waterCache.clear();
     }
     PreSaveAndQuit() { this.OnWorldUnload(); }
 }

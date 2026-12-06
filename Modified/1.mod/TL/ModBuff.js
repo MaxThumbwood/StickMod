@@ -84,7 +84,7 @@ export class ModBuff extends ModTexturedType {
     }
     
     static register(buff) {
-        BuffLoader.Buffs.push(new buff());
+        BuffLoader.register(new buff());
     }
     static isModType(type) { return BuffLoader.isModType(type); }
     static isModBuff(buff) { return BuffLoader.isModBuff(buff); }

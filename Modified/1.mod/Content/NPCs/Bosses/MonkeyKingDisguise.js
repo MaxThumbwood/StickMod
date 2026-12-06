@@ -3,6 +3,7 @@ import { GlobalNPC } from './../../../TL/GlobalNPC.js';
 import { ModNPC } from './../../../TL/ModNPC.js';
 import { ModSystem } from './../../../TL/ModSystem.js';
 import { NPCLoader } from './../../../TL/Loaders/NPCLoader.js';
+import { NPCHooks } from './../../../TL/Hooks/NPC.js';
 import { fxTexture, drawFX, drawGlow, glow } from './../../Sticks/StickFX.js';
 import { sound, dust } from './../../Sticks/StickKit.js';
 
@@ -439,23 +440,16 @@ function handleDebugCommand(player, rawText) {
 export function InitMonkeyKingDisguise() {
     if (drawHookInstalled) return;
     drawHookInstalled = true;
-    try {
-        Terraria.Main['void DrawNPCs(bool behindTiles)'].hook((original, self, behindTiles) => {
-            original(self, behindTiles);
-            if (!behindTiles) {
-                try {
-                    drawDisguiseTells();
-                } catch (e) {
-                    if (!drawWarned) {
-                        drawWarned = true;
-                        tl.log('[MonkeyKingDisguise] tell draw error: ' + e);
-                    }
-                }
+    NPCHooks.registerPostDrawOverTiles(() => {
+        try {
+            drawDisguiseTells();
+        } catch (e) {
+            if (!drawWarned) {
+                drawWarned = true;
+                tl.log('[MonkeyKingDisguise] tell draw error: ' + e);
             }
-        });
-    } catch (e) {
-        tl.log('[MonkeyKingDisguise] draw hook unavailable: ' + e);
-    }
+        }
+    });
 }
 
 export class MonkeyKingDisguiseSystem extends ModSystem {

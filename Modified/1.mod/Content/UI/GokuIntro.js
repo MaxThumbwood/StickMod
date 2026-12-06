@@ -4,6 +4,7 @@ import { boyfriendIntro, finishBoyfriendIntro } from './../NPCs/Bosses/Boyfriend
 import { reimuIntro, finishReimuIntro } from './../NPCs/Bosses/ReimuBoss.js';
 import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModLocalization } from './../../TL/ModLocalization.js';
+import { registerInterfaceLayerDraw, registerUIStateUpdate, registerControlsBlocker, registerCursorUpdate } from './../Systems/HookHub.js';
 import { gokuIntro, finishGokuIntro } from './../NPCs/Bosses/KidGokuBoss.js';
 import { dumbledoreIntro, finishDumbledoreIntro } from './../NPCs/Bosses/DumbledoreBoss.js';
 import { sailorIntro, finishSailorIntro } from './../NPCs/Bosses/SailorMoonBoss.js';
@@ -142,33 +143,16 @@ function ensureLayer() {
 }
 export function InitGokuIntro() {
     if (installed) return; installed = true;
-    try {
-        Layer['bool DrawSelf()'].hook((original, ...args) => {
-            if (args[0].Name !== NAME) return original(...args);
-            try { return !drawBox(); } catch (e) { if (!warned) { warned = true; tl.log('[Kid Goku] dialogue draw: ' + e); } const stuck = activeIntro(); if (stuck) finishIntro(stuck); restore(); return true; }
-        });
-        Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
-            if (active()) modalBlock(); else if (controlsHidden) restore();
-            const result = original(...args);
+    registerInterfaceLayerDraw(NAME, () => {
+        try { return !drawBox(); } catch (e) { if (!warned) { warned = true; tl.log('[Kid Goku] dialogue draw: ' + e); } const stuck = activeIntro(); if (stuck) finishIntro(stuck); restore(); return true; }
+    });
+    registerUIStateUpdate(
+        () => { if (active()) modalBlock(); else if (controlsHidden) restore(); },
+        () => {
             try { pollInput(); } catch (e) { }
             try { if (!layer || ++tick % 120 === 0) ensureLayer(); if (active()) modalBlock(); else if (controlsHidden) restore(); } catch (e) { }
-            return result;
-        });
-    } catch (e) { tl.log('[Kid Goku] dialogue hook: ' + e); }
-    // Poll immediately after native cursors update, so very short taps are not
-    // lost between draw frames. The draw/update polls are compatibility fallbacks.
-    try {
-        if (CursorManager) CursorManager['void UpdateCursors()'].hook((original, ...args) => {
-            const result = original(...args);
-            try { pollInput(); } catch (e) { }
-            return result;
-        });
-    } catch (e) { tl.log('[Kid Goku] raw touch hook: ' + e); }
-    try {
-        const VIC = NC('', 'GUIVirtualInputController');
-        if (VIC) for (const sig of ['void Draw()', 'void DrawTouchOverlays()', 'void DrawControlStringNotifications()', 'void Update(float elapsedTime)', 'void UpdateCursor(Cursor cursor)', 'void SecondaryUpdateCursor(Cursor cursor)', 'void HandleTouchCursorDown(int slot, Vector2 cursorUIPosition, Cursor cursor)']) {
-            try { VIC[sig].hook((original, ...args) => { if (!active()) return original(...args); }); } catch (e) { }
         }
-        Main['bool DrawVirtualControls()'].hook((original, ...args) => active() ? true : original(...args));
-    } catch (e) { tl.log('[Kid Goku] mobile controls hook: ' + e); }
+    );
+    registerCursorUpdate(() => { pollInput(); });
+    registerControlsBlocker(() => active());
 }

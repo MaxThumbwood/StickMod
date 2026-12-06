@@ -2,6 +2,7 @@ import { Terraria, Modules } from './../../TL/ModImports.js';
 import { ModItem } from './../../TL/ModItem.js';
 import { ModProjectile } from './../../TL/ModProjectile.js';
 import { ModLocalization } from './../../TL/ModLocalization.js';
+import { registerInterfaceLayerDraw, registerUIStateUpdate, registerControlsBlocker } from './../Systems/HookHub.js';
 import { CODEX_CATEGORIES } from './StickCodexData.js';
 import { GLOBAL_REACH } from './../Sticks/StickProjectile.js';
 
@@ -661,37 +662,16 @@ function ensureLayer(force) {
 export function InitStickCodex() {
     if (hooked) return;
     hooked = true;
-    try {
-        LegacyGameInterfaceLayer['bool DrawSelf()'].hook((original, ...args) => {
-            let name = ''; try { name = args[0].Name; } catch (e) { }
-            if (name === LAYER_NAME) { StickCodex.Draw(); return !StickCodex.open; } // false = stop all UI layers after this one
-            return original(...args);
-        });
-    } catch (e) { tl.log('[StickCodex] draw hook failed: ' + e); }
-    // mobile touch controls (move stick, attack/jump/quick buttons): while the Codex is open don't draw them...
-    try {
-        const VIC = NC('', 'GUIVirtualInputController');
-        if (VIC) {
-            // ...and don't let them take touches: the controller claims a touch (Cursor.InputLayer) in these, which is why
-            // taps on the Codex where a (hidden) control sits did nothing. Skipped, the touch goes to the UI cursor instead.
-            for (const sig of ['void Draw()', 'void DrawTouchOverlays()', 'void DrawControlStringNotifications()',
-                'void Update(float elapsedTime)', 'void UpdateCursor(Cursor cursor)', 'void SecondaryUpdateCursor(Cursor cursor)',
-                'void HandleTouchCursorDown(int slot, Vector2 cursorUIPosition, Cursor cursor)']) {
-                try { VIC[sig].hook((original, ...args) => { if (StickCodex.open) return; original(...args); }); } catch (e) { }
-            }
-        }
-    } catch (e) { tl.log('[StickCodex] touch-controls hook failed: ' + e); }
-    try {
-        Main['bool DrawVirtualControls()'].hook((original, ...args) => (StickCodex.open ? true : original(...args)));
-    } catch (e) { }
-    try {
-        // static method - pass the arguments straight through
-        Main['void UpdateUIStates(GameTime gameTime)'].hook((original, ...args) => {
-            if (StickCodex.open) StickCodex.Block('pre' + StickCodex.tick);
-            original(...args);
-            // (inserted here, never while the layer list is being drawn)
+    registerInterfaceLayerDraw(LAYER_NAME, () => {
+        StickCodex.Draw();
+        return !StickCodex.open; // false = stop all UI layers after this one
+    });
+    registerControlsBlocker(() => StickCodex.open);
+    registerUIStateUpdate(
+        () => { if (StickCodex.open) StickCodex.Block('pre' + StickCodex.tick); },
+        () => {
             if (!layer || ++layerTick % 120 === 0) ensureLayer(false);
             StickCodex.Update();
-        });
-    } catch (e) { tl.log('[StickCodex] update hook failed: ' + e); }
+        }
+    );
 }
