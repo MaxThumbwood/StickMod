@@ -1,0 +1,80 @@
+name: Release Stick Weapons Mod (.tl)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package StickWeaponsMod.tl
+        run: |
+          python3 - << 'EOF'
+          import os, zipfile
+
+          out = 'StickWeaponsMod.tl'
+          include_roots = ['Settings.json', 'Icon.png', 'CREDITS.txt', 'Authors', 'Modified']
+          with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for item in include_roots:
+                  if os.path.isfile(item):
+                      zf.write(item, item)
+                  elif os.path.isdir(item):
+                      for root, dirs, files in os.walk(item):
+                          dirs.sort()
+                          for f in sorted(files):
+                              p = os.path.join(root, f)
+                              rel = os.path.relpath(p, '.').replace(os.sep, '/')
+                              zf.write(p, rel)
+
+          with zipfile.ZipFile(out, 'r') as zf:
+              bad = zf.testzip()
+              assert bad is None, f'Corrupt entry: {bad}'
+              print(f'Packaged {out}: {len(zf.namelist())} files, {os.path.getsize(out):,} bytes')
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+
+          cat << 'EOF' > release_notes.md
+          Stick Weapons Mod for Terraria Mobile (TL Pro).
+
+          ### Whats inside
+          - 120 new items: 88 stick weapons (Wooden Stick to Pinnacle Stick + boss drops), 25 stick accessories (16 base + 9 Tinkerer combos), and 7 boss summon items
+          - 8 custom bosses: Cloud Martialist, Lunar Guardian, Grand Archmage, Tempest Navigator, Monkey King (hides in disguise as a critter), Beatbox Rival (rhythm duel), Crimson Shrine Maiden (bullet hell), and Tyrant King
+          - The Stickwright town NPC and in-game Stick Codex
+          - 8 new buffs
+          - Compressed boss music and textures for smaller downloads and faster loading on mobile
+
+          ### How to install
+          1. Download `StickWeaponsMod.tl` below.
+          2. Import it into TL Pro.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" StickWeaponsMod.tl --clobber
+          else
+            gh release create "$TAG" StickWeaponsMod.tl \
+              --target "$GITHUB_SHA" \
+              --title "Stick Weapons Mod $TAG" \
+              --notes-file release_notes.md
+          fi
