@@ -99,7 +99,7 @@ export const CODEX_CATEGORIES = [
         ["BoyfriendMicStick", "Guaranteed drop from the Beatbox Rival. Craft a Neon Boombox at a Mythril / Orichalcum Anvil in Hardmode and clear Overdrive Beat (Hard) with ZERO misses."],
         ["HakureiGohei", "Guaranteed drop from the Crimson Shrine Maiden. Craft a Vermilion Offering at a Mythril / Orichalcum Anvil in Hardmode and defeat her Spell Card duel."],
         ["EaSwordStick", "Guaranteed drop from the Tyrant King. Craft the Vault Key of the Tyrant at a Mythril / Orichalcum Anvil in Hardmode and endure his 30% HP World Sunder climax."],
-        ["CrimsonArchmageStaff", "Uncraftable (Cheat Menu only for now). Uses 200 mana, chants for 4.25 seconds before unleashing a colossal 1300-1500 damage EXPLOSION, followed by a face-plant collapse and a 1-minute cooldown."],
+        ["CrimsonArchmageStaff", "Uncraftable (Cheat Menu only for now). Uses 200 mana, chants the full Explosion incantation while stacking 5 arcane circles before unleashing a colossal 1300-1500 damage EXPLOSION, followed by a face-plant collapse and a 1-minute cooldown."],
     ] },
     { key: 'BossSummons', title: 'Boss summons', stage: 'boss', kind: 'summon', items: [
         ["MoonBroochSummon", "Craft at an Iron / Lead Anvil from 3 Fallen Stars and 2 Moonglow. Summons the Lunar Guardian (Pre-Hardmode)."],

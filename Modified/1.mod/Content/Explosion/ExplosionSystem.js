@@ -23,13 +23,20 @@ const LAYER_NAME = 'StickMod: Explosion HUD';
 export const EXPLOSION_COOLDOWN_TICKS = 3600; // 1 full minute (60s at 60 FPS)
 export const EXPLOSION_COLLAPSE_TICKS = 270;  // 4.5s dramatic face-plant collapse
 
-// Chant stages synced to ExplosionSpell.mp3 (detonation at tick 255 = 4.25s)
-export const CHANT_LINES = [
-    { at: 0,   text: 'O blackness shrouded in light, frenzied blaze clad in night...' },
-    { at: 69,  text: 'In the name of the Crimson Archmage, let the collapse of thine origin manifest!' },
-    { at: 144, text: 'Summon before me the root of thy power hidden within the kingdom of demise!' },
-    { at: 214, text: 'Call forth the ultimate destructive magic...' },
-    { at: 255, text: 'EXPLOSION!!' },
+// Full chant timeline synced directly to Audio/Weapons/ExplosionVoice.mp3 (58.75s)
+export const CHANT_CUES = [
+    { start: 2.55,  end: 6.12,  text: 'Darkness blacker than black and darker than dark...' },
+    { start: 6.12,  end: 8.70,  text: 'I beseech thee, combine with my deep crimson.' },
+    { start: 9.01,  end: 10.91, text: 'The time of awakening cometh.' },
+    { start: 10.91, end: 13.21, text: 'Justice, fallen upon the infallible boundary...' },
+    { start: 13.21, end: 15.85, text: 'Appear now as an intangible distortion!' },
+    { start: 16.11, end: 19.00, text: 'Dance, dance, dance!' },
+    { start: 19.00, end: 22.08, text: 'I desire for my torrent of power a destructive force:' },
+    { start: 22.08, end: 24.15, text: 'A destructive force without equal!' },
+    { start: 24.49, end: 26.37, text: 'Return all creation to cinders...' },
+    { start: 26.37, end: 28.20, text: 'And come from the abyss!' },
+    { start: 28.52, end: 33.16, text: 'This is the mightiest means of attack known to man...' },
+    { start: 33.16, end: 35.15, text: 'The ultimate attack magic!' },
 ];
 
 // ---------------- Per-Player Cooldown & Collapse State ----------------
@@ -120,10 +127,13 @@ export function triggerExplosionExhaustion(player) {
     }
 }
 
-// ---------------- Android MediaPlayer Audio (with Drop-in Voice Hook!) ----------------
-// Checks Audio/Weapons/ExplosionVoice.mp3 FIRST (so user can drop in their own voice clip!),
-// otherwise plays our bundled synthesized Audio/Weapons/ExplosionSpell.mp3.
+// ---------------- Android MediaPlayer Audio + Hardware Clock Sync ----------------
+// Uses ExplosionVoice.mp3 and queries MediaPlayer.getCurrentPosition() so the entire
+// 58.75s chant, convergence, detonation (44.05s), and collapse (54.78s) stay locked to
+// the millisecond regardless of mobile FPS fluctuations!
 let nativeMedia = null;
+let audioCallInt = null;
+let audioPosAvailable = true;
 let activeAudio = null;
 let audioPaused = false;
 let audioWarned = false;
@@ -134,6 +144,9 @@ function getNativeMedia() {
     const T = new NativeClass('System', 'Type');
     const Java = new NativeClass('UnityEngine', 'AndroidJavaObject');
     const File = new NativeClass('System.IO', 'File');
+    if (audioCallInt === null) {
+        try { audioCallInt = Java['int Call(string methodName, object[] args)'] || false; } catch (_) { audioCallInt = false; }
+    }
     nativeMedia = {
         objectType: T['Type GetType(string typeName)']('System.Object'),
         create: A['Array CreateInstance(Type elementType, int length)'],
@@ -164,11 +177,7 @@ export function playExplosionAudio() {
     try {
         const m = getNativeMedia();
         const voicePath = tl.mod.path + '/Audio/Weapons/ExplosionVoice.mp3';
-        const synthPath = tl.mod.path + '/Audio/Weapons/ExplosionSpell.mp3';
-        let full = null;
-        if (m.File['bool Exists(string path)'](voicePath)) full = voicePath;
-        else if (m.File['bool Exists(string path)'](synthPath)) full = synthPath;
-        if (!full) return false;
+        if (!m.File['bool Exists(string path)'](voicePath)) return false;
 
         const args = (items) => {
             const a = m.create(m.objectType, items.length);
@@ -178,10 +187,10 @@ export function playExplosionAudio() {
         const player = m.Java.new();
         const api = { player, call: m.call, args };
         m.ctor(player, 'android.media.MediaPlayer', args([]));
-        m.call(player, 'setDataSource', args([[full, 'string']]));
+        m.call(player, 'setDataSource', args([[voicePath, 'string']]));
         m.call(player, 'prepare', args([]));
         m.call(player, 'setLooping', args([[false, 'bool']]));
-        const vol = Math.max(0.35, Math.min(1, Number(Main.soundVolume) || Number(Main.musicVolume) || 0.85));
+        const vol = Math.max(0.55, Math.min(1, Number(Main.soundVolume) || Number(Main.musicVolume) || 0.92));
         m.call(player, 'setVolume', args([[vol, 'float'], [vol, 'float']]));
         m.call(player, 'start', args([]));
         activeAudio = api;
@@ -193,6 +202,17 @@ export function playExplosionAudio() {
             tl.log('[Explosion] Custom MediaPlayer unavailable; using Terraria SFX fallback: ' + e);
         }
         return false;
+    }
+}
+
+export function getExplosionAudioPosSec() {
+    if (!activeAudio || audioPaused || !audioCallInt || !audioPosAvailable) return -1;
+    try {
+        const ms = Number(audioCallInt(activeAudio.player, 'getCurrentPosition', activeAudio.args([])));
+        return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : -1;
+    } catch (_) {
+        audioPosAvailable = false;
+        return -1;
     }
 }
 
@@ -210,9 +230,10 @@ function updateExplosionAudioPause() {
 // ---------------- Cinematic HUD State (Chant Text, Vignette, Impact Frame, Flash) ----------------
 const hud = {
     chantText: '',
-    chantProgress: 0,   // 0..1 during chant
+    chantProgress: 0,   // 0..1 during chant + gathering
     chantActive: false,
-    boomTicks: 0,       // ticks remaining for giant "EXPLOSION!!" banner
+    shoutTicks: 0,      // ticks remaining for vocal "EXPLOSION!!" callout (35.4s..37.8s)
+    boomTicks: 0,       // ticks remaining for detonation "EXPLOSION!!" impact banner (44.05s+)
     vignetteAlpha: 0,
     flashAlpha: 0,
     flashRgb: [255, 240, 185],
@@ -229,25 +250,38 @@ export function setExplosionHudChant(text, progress, vignette, letterboxTarget) 
     hud.chantText = text;
     hud.chantProgress = Math.max(0, Math.min(1, progress));
     hud.vignetteAlpha = Math.max(hud.vignetteAlpha, vignette);
-    hud.letterbox += (letterboxTarget - hud.letterbox) * 0.16;
+    hud.letterbox += (letterboxTarget - hud.letterbox) * 0.14;
 }
 
-export function triggerExplosionHudImpactFrame(frames = 4) {
+export function triggerExplosionHudShout() {
+    hud.shoutTicks = 145; // ~2.4s blazing callout while Megumin shouts "EXPLOSION!!"
+    hud.flashAlpha = Math.max(hud.flashAlpha, 0.36);
+    hud.flashRgb = [255, 118, 48];
+}
+
+export function triggerExplosionHudImpactFrame(frames = 6) {
     hud.impactFrame = Math.max(hud.impactFrame, frames);
 }
 
 export function triggerExplosionHudBoom() {
     hud.chantActive = false;
     hud.chantText = '';
-    hud.boomTicks = 90;
-    hud.flashAlpha = 0.94;
-    hud.flashRgb = [255, 244, 196];
-    hud.vignetteAlpha = 0.72;
+    hud.shoutTicks = 0;
+    hud.boomTicks = 120;
+    hud.flashAlpha = 0.96;
+    hud.flashRgb = [255, 246, 200];
+    hud.vignetteAlpha = 0.78;
+}
+
+export function triggerExplosionHudPulse(alpha = 0.32, rgb = [255, 165, 58]) {
+    hud.flashAlpha = Math.max(hud.flashAlpha, alpha);
+    hud.flashRgb = rgb;
 }
 
 export function clearExplosionHudCast() {
     hud.chantActive = false;
     hud.chantText = '';
+    hud.shoutTicks = 0;
 }
 
 function rgba(r, g, b, a) {
@@ -312,25 +346,25 @@ function wrapText(str, maxChars) {
 function tickHud() {
     hud.age++;
     if (hud.impactFrame > 0) hud.impactFrame--;
+    if (hud.shoutTicks > 0) hud.shoutTicks--;
     if (hud.boomTicks > 0) hud.boomTicks--;
     if (hud.collapseQuoteTicks > 0) hud.collapseQuoteTicks--;
     if (hud.toastTicks > 0) hud.toastTicks--;
 
     if (hud.flashAlpha > 0) {
-        // Transition white-gold flash -> crimson glow as it fades
-        hud.flashAlpha = Math.max(0, hud.flashAlpha - (hud.flashAlpha > 0.45 ? 0.032 : 0.018));
-        if (hud.flashAlpha < 0.55) hud.flashRgb = [255, 84, 34];
+        hud.flashAlpha = Math.max(0, hud.flashAlpha - (hud.flashAlpha > 0.50 ? 0.024 : 0.014));
+        if (hud.flashAlpha < 0.55 && hud.boomTicks > 0) hud.flashRgb = [255, 84, 34];
     }
     if (!hud.chantActive) {
-        hud.vignetteAlpha = Math.max(0, hud.vignetteAlpha - 0.016);
-        hud.letterbox *= 0.88;
+        hud.vignetteAlpha = Math.max(0, hud.vignetteAlpha - 0.012);
+        hud.letterbox *= 0.90;
         if (hud.letterbox < 0.5) hud.letterbox = 0;
     }
 }
 
 function drawExplosionHud() {
     if (Main.gameMenu) return;
-    const any = hud.chantActive || hud.boomTicks > 0 || hud.vignetteAlpha > 0.01 ||
+    const any = hud.chantActive || hud.shoutTicks > 0 || hud.boomTicks > 0 || hud.vignetteAlpha > 0.01 ||
         hud.flashAlpha > 0.01 || hud.impactFrame > 0 || hud.letterbox > 1 ||
         hud.collapseQuoteTicks > 0 || hud.toastTicks > 0;
     if (!any) return;
@@ -350,15 +384,15 @@ function drawExplosionHud() {
         }
     }
 
-    // 2. Anime Pre-Detonation Blackout Impact Frame
+    // 2. Anime Pre-Detonation Blackout Impact Frame (43.80s..44.04s)
     if (hud.impactFrame > 0) {
-        fillRect(sb, 0, 0, sw, sh, rgba(10, 2, 4, 185));
+        fillRect(sb, 0, 0, sw, sh, rgba(10, 2, 4, 195));
     }
 
     // 3. Blinding White-Gold -> Crimson Explosion Screen Flash
     if (hud.flashAlpha > 0.01) {
         const [fr, fg, fb] = hud.flashRgb;
-        fillRect(sb, 0, 0, sw, sh, rgba(fr, fg, fb, Math.min(0.85, hud.flashAlpha) * 225));
+        fillRect(sb, 0, 0, sw, sh, rgba(fr, fg, fb, Math.min(0.88, hud.flashAlpha) * 230));
     }
 
     // 4. Subtle Cinematic Crimson Letterbox Framing during chant/blast
@@ -371,12 +405,12 @@ function drawExplosionHud() {
     }
 
     // 5. Dramatic Live Chant Subtitle Box + Channeling Progress Bar
-    if (hud.chantActive && hud.chantText) {
+    if (hud.chantActive && hud.chantText && hud.shoutTicks <= 0) {
         const lines = wrapText(hud.chantText, sw < 640 ? 44 : 62);
         const boxW = Math.min(sw - 40, 620);
         const boxH = lines.length * 24 + 28;
         const bx = Math.round((sw - boxW) * 0.5);
-        const by = Math.max(lb + 14, Math.round(sh * 0.14));
+        const by = Math.max(lb + 14, Math.round(sh * 0.13));
 
         fillRect(sb, bx, by, boxW, boxH, rgba(16, 3, 6, 200));
         fillRect(sb, bx, by, boxW, 2, rgba(255, 198, 76, 225));
@@ -391,21 +425,24 @@ function drawExplosionHud() {
         }
     }
 
-    // 6. Giant Blazing "EXPLOSION!!" Callout at Detonation
-    if (hud.boomTicks > 0) {
-        const alpha = Math.min(1, hud.boomTicks / 24);
-        const jitter = hud.boomTicks > 55 ? (Math.random() - 0.5) * 6 : 0;
-        const jitterY = hud.boomTicks > 55 ? (Math.random() - 0.5) * 6 : 0;
-        const boomY = Math.round(sh * 0.16) + jitterY;
-        const sc = hud.boomTicks > 78 ? 1.55 + (hud.boomTicks - 78) * 0.04 : 1.45;
+    // 6. Blazing "E X P L O S I O N ! !" Callout (both at vocal shout 35.4s & detonation 44.05s!)
+    const callTicks = Math.max(hud.shoutTicks, hud.boomTicks);
+    if (callTicks > 0) {
+        const isBoom = hud.boomTicks > 0;
+        const alpha = Math.min(1, callTicks / 24);
+        const jitterAmp = isBoom ? (callTicks > 75 ? 7 : 2) : (callTicks > 90 ? 4 : 1.5);
+        const jx = (Math.random() - 0.5) * jitterAmp;
+        const jy = (Math.random() - 0.5) * jitterAmp;
+        const boomY = Math.round(sh * 0.15) + jy;
+        const sc = isBoom ? 1.55 : 1.38;
         const pulseCol = (Math.floor(hud.age / 3) % 2 === 0)
             ? rgba(255, 236, 122, 255 * alpha)
-            : rgba(255, 92, 42, 255 * alpha);
-        queueText('E X P L O S I O N ! !', sw * 0.5 + jitter, boomY, pulseCol, sc, 'center', alpha);
+            : rgba(255, 88, 38, 255 * alpha);
+        queueText('E X P L O S I O N ! !', sw * 0.5 + jx, boomY, pulseCol, sc, 'center', alpha);
     }
 
     // 7. Faithful Collapse Exhaustion Quote
-    if (hud.collapseQuoteTicks > 0 && hud.boomTicks <= 25) {
+    if (hud.collapseQuoteTicks > 0 && hud.boomTicks <= 15) {
         const a = Math.min(1, hud.collapseQuoteTicks / 30);
         const qy = Math.round(sh * 0.78);
         queueText('*thud*  ...Out of mana. Worth it.', sw * 0.5, qy, rgba(255, 214, 168, 255 * a), 0.82, 'center', a);
@@ -427,7 +464,7 @@ export class ExplosionPlayer extends ModPlayer {
         const st = getPState(player.whoAmI);
         if (st.cooldown > 0) st.cooldown--;
 
-        // Faithful Megumin collapse for the first 4.5s right after detonation
+        // Faithful Megumin collapse for 4.5s right at the 54.78s audio thud!
         if (st.collapse > 0) {
             st.collapse--;
             try {
@@ -436,11 +473,9 @@ export class ExplosionPlayer extends ModPlayer {
                 player.accRunSpeed *= 0.20;
                 player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.78);
                 const dir = player.direction >= 0 ? 1 : -1;
-                // Smoothly tip face-flat forward onto the ground, then slowly get up in final 0.5s
                 const tip = st.collapse > 30 ? 1.0 : (st.collapse / 30);
                 player.fullRotation = dir * 1.44 * tip;
 
-                // Occasional dizzy golden sparkles over collapsed player
                 if (Main.netMode !== 2 && st.collapse % 10 === 0) {
                     const a = st.collapse * 0.25;
                     const d = Terraria.Dust.NewDustPerfect(
