@@ -10,7 +10,7 @@ import {
     triggerExplosionExhaustion,
     playExplosionAudio,
     stopExplosionAudio,
-    getExplosionAudioPosSec,
+    getExplosionElapsedSec,
     setExplosionHudChant,
     triggerExplosionHudShout,
     triggerExplosionHudImpactFrame,
@@ -27,7 +27,7 @@ const DRAW_V = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 source
 const ENTITY_DRAW = 'void EntitySpriteDraw(Texture2D texture, Vector2 position, Rectangle sourceRectangle, Color color, float rotation, Vector2 origin, float scale, SpriteEffects effects, float worthless)';
 
 // Exact timestamps (seconds) measured directly from ExplosionVoice.mp3 (58.75s):
-const S_SHOUT      = 35.40; // "EXPLOSION!!" vocal callout begins (peak 36.4-37.2s)
+const S_SHOUT      = 35.85; // "Explosion!!" vocal shout onset ("E-ku-su-PU-ROO-JON!!" 35.85s..37.75s)
 const S_GATHER     = 37.80; // Spell visibly gathers & descends through stacked circles
 const S_PULSE_1    = 39.20; // First energy lock-on surge
 const S_PULSE_2    = 41.60; // Plasma singularity plunges down targeting beam
@@ -36,15 +36,15 @@ const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (1300-1500 AoE hit + mushro
 const S_SURGE_1    = 45.60; // Secondary blast shockwave surge
 const S_SURGE_2    = 50.80; // Deep bass shockwave surge in aftermath
 const S_COLLAPSE   = 54.78; // Exact *THUD* peak -> faithful face-plant collapse + 1-min cooldown!
-const S_END        = 58.75; // Clip ends smoothly
+const S_END        = 58.78; // Clip ends smoothly
 
-// 5 Iconic KonoSuba stacked magic circles spawned at exact chant milestone cues (seconds)
+// 5 Iconic KonoSuba stacked magic circles spawned at exact measured vocal onset cues (seconds)
 const CIRCLES = [
-    { at: 2.55,  yOff: 6,   r: 156, spd: 0.020, outer: true,  dir: 1  }, // Circle 1: Ground Seal ("Darkness blacker than black...")
-    { at: 9.01,  yOff: 145, r: 114, spd: 0.028, outer: false, dir: -1 }, // Circle 2: Lower Sky Array ("The time of awakening cometh.")
-    { at: 13.21, yOff: 280, r: 144, spd: 0.024, outer: true,  dir: 1  }, // Circle 3: Mid Sky Array ("Appear now as an intangible distortion!")
-    { at: 19.00, yOff: 408, r: 102, spd: 0.034, outer: false, dir: -1 }, // Circle 4: Upper Sky Array ("I desire for my torrent of power...")
-    { at: 24.49, yOff: 525, r: 78,  spd: 0.044, outer: true,  dir: 1  }, // Circle 5: Zenith Crown Seal ("Return all creation to cinders...")
+    { at: 2.85,  yOff: 6,   r: 156, spd: 0.020, outer: true,  dir: 1  }, // Circle 1: Ground Seal ("Darkness blacker than black...")
+    { at: 9.15,  yOff: 145, r: 114, spd: 0.028, outer: false, dir: -1 }, // Circle 2: Lower Sky Array ("The time of awakening cometh.")
+    { at: 13.35, yOff: 280, r: 144, spd: 0.024, outer: true,  dir: 1  }, // Circle 3: Mid Sky Array ("appear now as an intangible distortions!")
+    { at: 19.15, yOff: 408, r: 102, spd: 0.034, outer: false, dir: -1 }, // Circle 4: Upper Sky Array ("I desire for my torrent of power...")
+    { at: 24.65, yOff: 525, r: 78,  spd: 0.044, outer: true,  dir: 1  }, // Circle 5: Zenith Crown Seal ("Return all creation to cinders,")
 ];
 
 const BLAST_RADIUS = 460;
@@ -145,8 +145,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             st = {
                 ticks: 0,
                 sec: 0,
-                wallSec: 0,
-                lastWallMs: Date.now(),
+                startWallMs: 0,
                 aimAngle: initAngle,
                 tx: cur.X,
                 ty: groundY,
@@ -164,31 +163,25 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 circleAngles: CIRCLES.map((_, i) => i * 0.7),
             };
             castStates.set(proj.whoAmI, st);
+            // Mark active BEFORE audio starts so BossMusic / vanilla BGM mutes immediately!
             setActiveExplosionProj(proj.owner, proj.whoAmI);
             if (proj.owner === Main.myPlayer) {
                 st.audioOk = playExplosionAudio();
                 if (!st.audioOk) sound(SoundID.Item29, player.Center.X, player.Center.Y, 0.85, -0.3);
             }
+            // Anchor fallback clock AFTER MediaPlayer.start() completes (zero prepare() latency drift!)
+            st.startWallMs = Date.now();
         }
 
         st.ticks++;
-        // Advance monotonic clock locked to MediaPlayer hardware audio position (drift-free across 58.75s!)
-        const nowMs = Date.now();
-        const wallDt = Math.max(0, Math.min(0.1, (nowMs - st.lastWallMs) / 1000));
-        st.lastWallMs = nowMs;
-        // Advance wallSec by at least 1/60s per AI tick so headless/fast simulations also advance deterministically
-        st.wallSec += Math.max(wallDt, 1 / 60);
-        const hwSec = (proj.owner === Main.myPlayer && st.audioOk) ? getExplosionAudioPosSec() : -1;
-        if (hwSec >= 0) {
-            // Smoothly follow hardware audio clock while never jumping backward if audio finishes cleanly at end
-            if (hwSec > st.sec || Math.abs(hwSec - st.sec) < 0.25) {
-                st.sec = hwSec;
-                st.wallSec = hwSec;
-            } else {
-                st.sec = st.wallSec;
-            }
+        // Pure real-time monotonic elapsed clock locked to MediaPlayer.start() + pause-aware!
+        // Never adds artificial 1/60s per tick, so 60/90/120Hz or catchup frames cause 0.000s drift!
+        if (proj.owner === Main.myPlayer) {
+            const elapsed = getExplosionElapsedSec();
+            if (elapsed >= 0) st.sec = Math.max(st.sec, elapsed);
+            else st.sec = Math.max(st.sec, (Date.now() - st.startWallMs) / 1000);
         } else {
-            st.sec = st.wallSec;
+            st.sec = Math.max(st.sec, (Date.now() - st.startWallMs) / 1000);
         }
 
         const sec = st.sec;
@@ -199,7 +192,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         proj.Center = c;
         proj.velocity = Vector2.Zero;
 
-        // Player can steer target smoothly throughout the chant up until "EXPLOSION!!" (35.40s)
+        // Player can steer target smoothly throughout the chant up until "Explosion!!" (35.85s)
         if (sec < S_SHOUT) {
             const cur = resolveAimPoint(proj, player, 660, st.aimAngle);
             const gy = snapToGroundBelow(cur.X, cur.Y, 180);
@@ -221,8 +214,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         // Staff held aloft toward the sky circles, trembling as Explosion builds!
         const baseRaise = dir > 0 ? -0.92 : (-Math.PI + 0.92);
         const buildFrac = Math.min(1, sec / S_DETONATE);
-        const tremble = sec >= 24.5 && sec < S_DETONATE
-            ? Math.sin(st.ticks * 1.35) * 0.048 * Math.min(1, (sec - 24.5) / 19.0)
+        const tremble = sec >= 24.65 && sec < S_DETONATE
+            ? Math.sin(st.ticks * 1.35) * 0.048 * Math.min(1, (sec - 24.65) / 19.0)
             : Math.sin(st.ticks * 0.06) * 0.03;
         proj.rotation = baseRaise + tremble;
 
@@ -246,9 +239,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const q = CHANT_CUES[i];
                     if (sec >= q.start && sec <= q.end) { lineText = q.text; break; }
                 }
-                if (!lineText && sec < 2.55) lineText = '...Channeling Crimson Magic...';
                 const prog = Math.min(1, sec / S_DETONATE);
-                const vig = sec < 24.5 ? prog * 0.25 : 0.25 + Math.min(1, (sec - 24.5) / (S_DETONATE - 24.5)) * 0.68;
+                const vig = sec < 24.65 ? prog * 0.25 : 0.25 + Math.min(1, (sec - 24.65) / (S_DETONATE - 24.65)) * 0.68;
                 setExplosionHudChant(lineText, prog, vig, sec >= 2.0 ? 28 : 14);
             }
 
@@ -308,7 +300,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         Math.random() < 0.6 ? 60 : 228,
                         -Math.cos(a) * 3.8, -Math.sin(a) * 3.8, 1.0 + buildFrac * 0.55, true);
                 }
-                if (sec >= 2.55) {
+                if (sec >= 2.85) {
                     const gCount = sec >= S_GATHER ? 4 : (1 + Math.floor(buildFrac * 2));
                     for (let k = 0; k < gCount; k++) {
                         const a = Math.random() * Math.PI * 2;
@@ -527,9 +519,9 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             const convEase = conv * conv * conv;
             const postFade = sec >= S_DETONATE ? Math.max(0, 1 - (sec - S_DETONATE) / 0.35) : 1;
 
-            // Vertical luminous targeting beam linking all 5 circles once Circle 5 opens (24.49s..44.05s)
-            if (sec >= 24.49 && sec < S_DETONATE && texPillar) {
-                const beamProg = Math.min(1, (sec - 24.49) / 13.5);
+            // Vertical luminous targeting beam linking all 5 circles once Circle 5 opens (24.65s..44.05s)
+            if (sec >= 24.65 && sec < S_DETONATE && texPillar) {
+                const beamProg = Math.min(1, (sec - 24.65) / 13.5);
                 const gBoost = sec >= S_GATHER ? 1.55 : 1.0;
                 const beamH = (260 + beamProg * 360) * (1 - convEase * 0.82);
                 const beamW = (22 + beamProg * 44) * gBoost * (1 - convEase * 0.55) * (0.9 + Math.sin(st.ticks * 0.5) * 0.1);
@@ -724,14 +716,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
     }
 
     OnKill(proj) {
-        const st = castStates.get(proj.whoAmI);
         castStates.delete(proj.whoAmI);
         clearActiveExplosionProj(proj.owner, proj.whoAmI);
         if (proj.owner === Main.myPlayer) {
             clearExplosionHudCast();
-            if (st && !st.detonated) {
-                stopExplosionAudio();
-            }
+            stopExplosionAudio();
         }
     }
 }

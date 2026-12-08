@@ -11,6 +11,7 @@ import { monkeyFightReady } from './../NPCs/Bosses/MonkeyKingBoss.js';
 import { reimuFightReady } from './../NPCs/Bosses/ReimuBoss.js';
 import { gilgameshFightReady } from './../NPCs/Bosses/GilgameshBoss.js';
 import { isFnfDuelActive } from './../FNF/FnfRhythmUI.js';
+import { isExplosionActive } from './../Explosion/ExplosionSystem.js';
 
 const { Main } = Terraria;
 const entries = [
@@ -147,12 +148,14 @@ function findBoss() {
     return null;
 }
 
-// While our boss is on-screen, mute only Terraria's music *during its audio update*.
-// Restore the setting immediately; the custom player continues at the user's real volume.
+// While our boss is on-screen (or during FNF duel / Megumin's Explosion chant), mute Terraria's music
+// during its audio update and restore the setting immediately afterward.
 function muteVanillaMusic() {
     try {
+        if (Main.gameMenu || Main.netMode === 2) return false;
+        if (isExplosionActive()) return true;
         const p = Main.LocalPlayer;
-        if (Main.gameMenu || Main.netMode !== 0 || !p || !p.active || p.dead) return false;
+        if (Main.netMode !== 0 || !p || !p.active || p.dead) return false;
         if (isFnfDuelActive()) return true;
         if (current && current.fallback) return false;
         const map = getEntryByType();
@@ -188,7 +191,7 @@ function fallback(c, e) {
 export function updateBossMusic() {
     try {
         const local = Main.LocalPlayer;
-        if (Main.gameMenu || Main.netMode !== 0 || !local || !local.active || local.dead || isFnfDuelActive()) {
+        if (Main.gameMenu || Main.netMode !== 0 || !local || !local.active || local.dead || isFnfDuelActive() || isExplosionActive()) {
             stopBossMusic();
             return;
         }

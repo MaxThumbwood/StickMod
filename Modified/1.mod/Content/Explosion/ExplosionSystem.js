@@ -23,20 +23,20 @@ const LAYER_NAME = 'StickMod: Explosion HUD';
 export const EXPLOSION_COOLDOWN_TICKS = 3600; // 1 full minute (60s at 60 FPS)
 export const EXPLOSION_COLLAPSE_TICKS = 270;  // 4.5s dramatic face-plant collapse
 
-// Full chant timeline synced directly to Audio/Weapons/ExplosionVoice.mp3 (58.75s)
+// Exact official English S1E2 chant synced to measured vocal boundaries in Audio/Weapons/ExplosionVoice.mp3 (58.75s)
 export const CHANT_CUES = [
-    { start: 2.55,  end: 6.12,  text: 'Darkness blacker than black and darker than dark...' },
-    { start: 6.12,  end: 8.70,  text: 'I beseech thee, combine with my deep crimson.' },
-    { start: 9.01,  end: 10.91, text: 'The time of awakening cometh.' },
-    { start: 10.91, end: 13.21, text: 'Justice, fallen upon the infallible boundary...' },
-    { start: 13.21, end: 15.85, text: 'Appear now as an intangible distortion!' },
-    { start: 16.11, end: 19.00, text: 'Dance, dance, dance!' },
-    { start: 19.00, end: 22.08, text: 'I desire for my torrent of power a destructive force:' },
-    { start: 22.08, end: 24.15, text: 'A destructive force without equal!' },
-    { start: 24.49, end: 26.37, text: 'Return all creation to cinders...' },
-    { start: 26.37, end: 28.20, text: 'And come from the abyss!' },
-    { start: 28.52, end: 33.16, text: 'This is the mightiest means of attack known to man...' },
-    { start: 33.16, end: 35.15, text: 'The ultimate attack magic!' },
+    { start: 2.85,  end: 6.20,  text: 'Darkness blacker than black and darker than dark,' },
+    { start: 6.25,  end: 8.60,  text: 'I beseech thee, combine with my deep crimson.' },
+    { start: 9.15,  end: 10.65, text: 'The time of awakening cometh.' },
+    { start: 10.95, end: 13.25, text: 'Justice, fallen upon the infallible boundary,' },
+    { start: 13.35, end: 15.85, text: 'appear now as an intangible distortions!' },
+    { start: 16.20, end: 18.80, text: 'Dance, dance, dance!' },
+    { start: 19.15, end: 22.10, text: 'I desire for my torrent of power a destructive force:' },
+    { start: 22.25, end: 24.30, text: 'a destructive force without equal!' },
+    { start: 24.65, end: 26.40, text: 'Return all creation to cinders,' },
+    { start: 26.75, end: 28.25, text: 'and come from the abyss!' },
+    { start: 28.75, end: 33.15, text: 'This is the mightiest means of attack known to man,' },
+    { start: 33.35, end: 35.15, text: 'the ultimate attack magic!' },
 ];
 
 // ---------------- Per-Player Cooldown & Collapse State ----------------
@@ -72,6 +72,15 @@ export function hasActiveExplosion(pid) {
     const p = Main.projectile[st.activeProjId];
     if (p && p.active) return true;
     st.activeProjId = -1;
+    return false;
+}
+
+export function isExplosionActive() {
+    try {
+        if (activeAudio !== null) return true;
+        const myId = Number(Main.myPlayer);
+        if (Number.isFinite(myId) && myId >= 0 && hasActiveExplosion(myId)) return true;
+    } catch (_) { }
     return false;
 }
 
@@ -127,16 +136,20 @@ export function triggerExplosionExhaustion(player) {
     }
 }
 
-// ---------------- Android MediaPlayer Audio + Hardware Clock Sync ----------------
-// Uses ExplosionVoice.mp3 and queries MediaPlayer.getCurrentPosition() so the entire
-// 58.75s chant, convergence, detonation (44.05s), and collapse (54.78s) stay locked to
-// the millisecond regardless of mobile FPS fluctuations!
+// ---------------- Android MediaPlayer Audio + Drift-Free Real-Time Clock ----------------
+// Anchors Date.now() immediately AFTER MediaPlayer.start() returns (eliminating prepare()
+// latency) and tracks pause durations cleanly so the 58.75s chant, detonation (44.05s),
+// and collapse (54.78s) stay locked to ExplosionVoice.mp3 at any device refresh rate/FPS!
 let nativeMedia = null;
 let audioCallInt = null;
 let audioPosAvailable = true;
 let activeAudio = null;
 let audioPaused = false;
 let audioWarned = false;
+let audioClockActive = false;
+let audioStartWallMs = 0;
+let audioPausedAtMs = 0;
+let audioTotalPausedMs = 0;
 
 function getNativeMedia() {
     if (nativeMedia) return nativeMedia;
@@ -164,10 +177,14 @@ function invokeAudio(api, method, items = []) {
 }
 
 export function stopExplosionAudio() {
+    audioClockActive = false;
+    audioStartWallMs = 0;
+    audioPausedAtMs = 0;
+    audioTotalPausedMs = 0;
+    audioPaused = false;
     if (!activeAudio) return;
     const a = activeAudio;
     activeAudio = null;
-    audioPaused = false;
     try { invokeAudio(a, 'pause'); } catch (_) { }
     try { invokeAudio(a, 'release'); } catch (_) { }
 }
@@ -177,7 +194,11 @@ export function playExplosionAudio() {
     try {
         const m = getNativeMedia();
         const voicePath = tl.mod.path + '/Audio/Weapons/ExplosionVoice.mp3';
-        if (!m.File['bool Exists(string path)'](voicePath)) return false;
+        if (!m.File['bool Exists(string path)'](voicePath)) {
+            audioStartWallMs = Date.now();
+            audioClockActive = true;
+            return false;
+        }
 
         const args = (items) => {
             const a = m.create(m.objectType, items.length);
@@ -193,10 +214,19 @@ export function playExplosionAudio() {
         const vol = Math.max(0.55, Math.min(1, Number(Main.soundVolume) || Number(Main.musicVolume) || 0.92));
         m.call(player, 'setVolume', args([[vol, 'float'], [vol, 'float']]));
         m.call(player, 'start', args([]));
+        // Record clock epoch AFTER start() completes so prepare() I/O never puts visuals ahead of audio!
+        audioStartWallMs = Date.now();
+        audioPausedAtMs = 0;
+        audioTotalPausedMs = 0;
+        audioClockActive = true;
         activeAudio = api;
         audioPaused = false;
         return true;
     } catch (e) {
+        audioStartWallMs = Date.now();
+        audioPausedAtMs = 0;
+        audioTotalPausedMs = 0;
+        audioClockActive = true;
         if (!audioWarned) {
             audioWarned = true;
             tl.log('[Explosion] Custom MediaPlayer unavailable; using Terraria SFX fallback: ' + e);
@@ -216,10 +246,31 @@ export function getExplosionAudioPosSec() {
     }
 }
 
+export function getExplosionElapsedSec() {
+    if (!audioClockActive) return -1;
+    const now = audioPausedAtMs > 0 ? audioPausedAtMs : Date.now();
+    let wallSec = Math.max(0, (now - audioStartWallMs - audioTotalPausedMs) / 1000);
+    // Gentle hardware clock pull when MediaPlayer.getCurrentPosition() is available
+    const hwSec = getExplosionAudioPosSec();
+    if (hwSec >= 0 && Math.abs(hwSec - wallSec) > 0.05 && Math.abs(hwSec - wallSec) < 2.5) {
+        audioStartWallMs += Math.round((wallSec - hwSec) * 250);
+        wallSec = Math.max(0, (now - audioStartWallMs - audioTotalPausedMs) / 1000);
+    }
+    return wallSec;
+}
+
 function updateExplosionAudioPause() {
+    const paused = !!Main.gamePaused || !!Main.gameInactive || !!Main.gameMenu;
+    if (audioClockActive) {
+        if (paused && audioPausedAtMs === 0) {
+            audioPausedAtMs = Date.now();
+        } else if (!paused && audioPausedAtMs > 0) {
+            audioTotalPausedMs += Math.max(0, Date.now() - audioPausedAtMs);
+            audioPausedAtMs = 0;
+        }
+    }
     if (!activeAudio) return;
     try {
-        const paused = !!Main.gamePaused || !!Main.gameInactive || !!Main.gameMenu;
         if (paused && !audioPaused) { invokeAudio(activeAudio, 'pause'); audioPaused = true; }
         else if (!paused && audioPaused) { invokeAudio(activeAudio, 'start'); audioPaused = false; }
     } catch (_) {
@@ -232,7 +283,7 @@ const hud = {
     chantText: '',
     chantProgress: 0,   // 0..1 during chant + gathering
     chantActive: false,
-    shoutTicks: 0,      // ticks remaining for vocal "EXPLOSION!!" callout (35.4s..37.8s)
+    shoutTicks: 0,      // ticks remaining for vocal "Explosion!!" callout (35.85s..37.85s)
     boomTicks: 0,       // ticks remaining for detonation "EXPLOSION!!" impact banner (44.05s+)
     vignetteAlpha: 0,
     flashAlpha: 0,
@@ -254,7 +305,7 @@ export function setExplosionHudChant(text, progress, vignette, letterboxTarget) 
 }
 
 export function triggerExplosionHudShout() {
-    hud.shoutTicks = 145; // ~2.4s blazing callout while Megumin shouts "EXPLOSION!!"
+    hud.shoutTicks = 120; // ~2.0s blazing callout while Megumin shouts "Explosion!!" (35.85s..37.85s)
     hud.flashAlpha = Math.max(hud.flashAlpha, 0.36);
     hud.flashRgb = [255, 118, 48];
 }
@@ -425,20 +476,20 @@ function drawExplosionHud() {
         }
     }
 
-    // 6. Blazing "E X P L O S I O N ! !" Callout (both at vocal shout 35.4s & detonation 44.05s!)
+    // 6. Blazing "Explosion!!" Callout (both at vocal shout 35.85s & detonation 44.05s!)
     const callTicks = Math.max(hud.shoutTicks, hud.boomTicks);
     if (callTicks > 0) {
         const isBoom = hud.boomTicks > 0;
         const alpha = Math.min(1, callTicks / 24);
-        const jitterAmp = isBoom ? (callTicks > 75 ? 7 : 2) : (callTicks > 90 ? 4 : 1.5);
+        const jitterAmp = isBoom ? (callTicks > 75 ? 7 : 2) : (callTicks > 80 ? 4 : 1.5);
         const jx = (Math.random() - 0.5) * jitterAmp;
         const jy = (Math.random() - 0.5) * jitterAmp;
         const boomY = Math.round(sh * 0.15) + jy;
-        const sc = isBoom ? 1.55 : 1.38;
+        const sc = isBoom ? 1.62 : 1.44;
         const pulseCol = (Math.floor(hud.age / 3) % 2 === 0)
             ? rgba(255, 236, 122, 255 * alpha)
             : rgba(255, 88, 38, 255 * alpha);
-        queueText('E X P L O S I O N ! !', sw * 0.5 + jx, boomY, pulseCol, sc, 'center', alpha);
+        queueText(isBoom ? 'EXPLOSION!!' : 'Explosion!!', sw * 0.5 + jx, boomY, pulseCol, sc, 'center', alpha);
     }
 
     // 7. Faithful Collapse Exhaustion Quote
