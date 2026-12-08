@@ -243,7 +243,7 @@
     "HakureiOffering": "Invoca a la Doncella del Santuario Carmesí para un Duelo de Cartas de Hechizo\nConsumible; Modo Difícil solo un jugador",
     "KeyOfBabiluSummon": "Invoca al Rey Tirano, Soberano de las Bóvedas\nConsumible; Modo Difícil solo un jugador\n¡Al 30% de vida se vuelve INMUNE y lanza Ruptura del Mundo — sobrevive hasta 0.0s!",
     "EaSwordStick": "[Bastón] Reliquia giratoria de ruptura del Rey Tirano\nToque: abre Portales Dorados estacionarios que disparan 4 tipos de reliquias\nAmplio: desata 3 ondas cortantes carmesí que detonan al impactar\nGiro: acelera los cilindros de obsidiana encadenando rayos carmesí y reliquias guiadas\nPesado: Postura Soberana barre un rayo animado Ruptura del Mundo siguiendo tu cursor",
-    "CrimsonArchmageStaff": "¡Camina por la senda de las explosiones!\nEntona un cántico de 4.25s apilando 5 círculos arcanos y desata una EXPLOSIÓN de 1300-1500 de daño\nDrena todo tu maná, te hace colapsar brevemente y tiene 1 minuto de enfriamiento"
+    "CrimsonArchmageStaff": "¡Camina por la senda de las explosiones!\nUsa 200 de maná y entona un cántico de 4.25s apilando 5 círculos arcanos para desatar una EXPLOSIÓN de 1300-1500 de daño\nDrena el maná restante, te hace colapsar brevemente y tiene 1 minuto de enfriamiento"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Palo de madera",

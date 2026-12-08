@@ -243,7 +243,7 @@
     "HakureiOffering": "Summons the Crimson Shrine Maiden for a Spell Card duel\nConsumable; Hardmode single-player only\nDodge bullet curtains with your glowing center hitbox and capture Spell Cards for bonus gold!",
     "KeyOfBabiluSummon": "Summons the Tyrant King, Sovereign of Vaults\nConsumable; Hardmode single-player only\nAt 30% HP he becomes IMMUNE and casts World Sunder — survive until 0.0s to win!",
     "EaSwordStick": "[Stick] The Tyrant King's rotating obsidian rupture relic\nTap: opens stationary golden Vault Portals firing 4 distinct relic archetypes (piercing, homing Ichor, explosive, boomerang)\nWide swing: unleashes 3 crimson Spatial Rupture slash waves that detonate on impact\nTwirl: hyper-spins the obsidian drums, chaining crimson rupture lightning and summoning homing relics\nHeavy swing: Sovereign Stance sweeps an animated World Sunder beam tracking your cursor!",
-    "CrimsonArchmageStaff": "Walk the path of explosions!\nChants for 4.25s while stacking 5 arcane circles, then unleashes a massive 1300-1500 damage EXPLOSION\nDrains all mana, collapses you briefly, and has a 1-minute cooldown"
+    "CrimsonArchmageStaff": "Walk the path of explosions!\nUses 200 mana and chants for 4.25s while stacking 5 arcane circles, then unleashes a massive 1300-1500 damage EXPLOSION\nDrains all remaining mana, collapses you briefly, and has a 1-minute cooldown"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Wooden Stick",
