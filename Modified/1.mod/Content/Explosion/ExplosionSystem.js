@@ -1065,15 +1065,17 @@ export function InitExplosionHUD() {
         try { drawExplosionSubtitles(); } catch (_) { }
         return true;
     });
-    let wasInMenu = !!Main.gameMenu;
+    let wasInMenu = true;
     registerUIStateUpdate(null, () => {
-        const inMenu = !!Main.gameMenu;
-        if (inMenu && !wasInMenu) {
-            resetExplosionSession();
-        }
-        wasInMenu = inMenu;
-        updateExplosionAudioPause();
-        if (!Main.gamePaused && !Main.gameInactive && !inMenu) tickHud();
-        if (++hudTick % 15 === 0) ensureHudLayers();
+        try {
+            const inMenu = !!Main.gameMenu;
+            if (inMenu && !wasInMenu) {
+                resetExplosionSession();
+            }
+            wasInMenu = inMenu;
+            updateExplosionAudioPause();
+            if (!Main.gamePaused && !Main.gameInactive && !inMenu) tickHud();
+            if (++hudTick % 15 === 0) ensureHudLayers();
+        } catch (_) { }
     });
 }
