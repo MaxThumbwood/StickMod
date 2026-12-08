@@ -2,7 +2,7 @@ import { Terraria, Modules } from './../../../../TL/ModImports.js';
 import { ModProjectile } from './../../../../TL/ModProjectile.js';
 import { hostileNPCs, strikeNPC } from './../../../Sticks/StickProjectile.js';
 import { sound, dust, light, buff } from './../../../Sticks/StickKit.js';
-import { drawFX, fxTexture, drawGlow, drawFlare, glow, sparkle, shake } from './../../../Sticks/StickFX.js';
+import { drawFX, fxTexture, drawGlow, drawFlare, glow, sparkle, shakeAt } from './../../../Sticks/StickFX.js';
 import {
     CHANT_CUES,
     setActiveExplosionProj,
@@ -266,7 +266,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         }
                     }
                     if (proj.owner === Main.myPlayer) {
-                        shake(proj, 2.0 + i * 0.8, 8, Math.PI * 0.5);
+                        shakeAt(st.tx, cy, 3.0 + i * 1.0, 12, Math.PI * 0.5, 8, -1);
                     }
                 }
             }
@@ -276,7 +276,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 st.shouted = true;
                 if (proj.owner === Main.myPlayer) {
                     triggerExplosionHudShout();
-                    shake(proj, 6, 18, Math.PI * 0.5);
+                    shakeAt(st.tx, st.ty, 8, 24, Math.PI * 0.5, 9, -1);
+                    shakeAt(st.tx, st.ty, 5, 20, 0, 8, -1);
                 }
             }
 
@@ -285,14 +286,15 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 st.pulse1 = true;
                 if (proj.owner === Main.myPlayer) {
                     triggerExplosionHudPulse(0.28, [255, 145, 48]);
-                    shake(proj, 5.5, 14, Math.random() * Math.PI * 2);
+                    shakeAt(st.tx, st.ty, 7, 18, Math.random() * Math.PI * 2, 10, -1);
                 }
             }
             if (!st.pulse2 && sec >= S_PULSE_2) {
                 st.pulse2 = true;
                 if (proj.owner === Main.myPlayer) {
                     triggerExplosionHudPulse(0.38, [255, 196, 72]);
-                    shake(proj, 9, 20, Math.PI * 0.5);
+                    shakeAt(st.tx, st.ty, 11, 24, Math.PI * 0.5, 11, -1);
+                    shakeAt(st.tx, st.ty, 8, 22, 0, 10, -1);
                 }
             }
 
@@ -328,7 +330,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             // Escalating rumble during gathering (37.8s..43.75s)
             if (sec >= S_GATHER && sec < S_SILENCE && st.ticks % 10 === 0) {
                 const gFrac = (sec - S_GATHER) / (S_SILENCE - S_GATHER);
-                shake(proj, 3.0 + gFrac * 6.5, 10, Math.random() * Math.PI * 2);
+                shakeAt(st.tx, st.ty, 3.5 + gFrac * 7.5, 12, Math.random() * Math.PI * 2, 10, -1);
             }
 
             // Exact 240ms anime vacuum silence blackout right before BOOM (43.80s..44.04s)!
@@ -345,7 +347,9 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             st.detonated = true;
             if (proj.owner === Main.myPlayer) {
                 triggerExplosionHudBoom();
-                shake(proj, 26, 40, Math.PI * 0.5);
+                // Dual-axis native Terraria PunchCameraModifier earthquake!
+                shakeAt(st.tx, st.ty, 24, 60, Math.PI * 0.5, 11, -1);
+                shakeAt(st.tx, st.ty, 20, 52, 0, 9.5, -1);
                 if (!st.audioOk) {
                     sound(SoundID.Item14, st.tx, st.ty, 1.0, -0.45);
                     sound(SoundID.Item62, st.tx, st.ty, 1.0, -0.35);
@@ -418,14 +422,16 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             if (!st.surge1 && sec >= S_SURGE_1) {
                 st.surge1 = true;
                 if (proj.owner === Main.myPlayer) {
-                    shake(proj, 15, 22, Math.random() * Math.PI * 2);
+                    shakeAt(st.tx, st.ty, 16, 36, Math.PI * 0.5, 10, -1);
+                    shakeAt(st.tx, st.ty, 12, 32, 0, 8.5, -1);
                     triggerExplosionHudPulse(0.32, [255, 130, 42]);
                 }
             }
             if (!st.surge2 && sec >= S_SURGE_2) {
                 st.surge2 = true;
                 if (proj.owner === Main.myPlayer) {
-                    shake(proj, 12, 20, Math.PI * 0.5);
+                    shakeAt(st.tx, st.ty, 13, 28, Math.PI * 0.5, 9, -1);
+                    shakeAt(st.tx, st.ty, 10, 24, 0, 8, -1);
                     triggerExplosionHudPulse(0.24, [255, 96, 36]);
                 }
             }
@@ -451,8 +457,9 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             if (!st.collapsed && sec >= S_COLLAPSE) {
                 st.collapsed = true;
                 triggerExplosionExhaustion(player);
-                if (!st.audioOk && proj.owner === Main.myPlayer) {
-                    sound(SoundID.Dig, player.Center.X, player.Center.Y, 0.85, -0.35);
+                if (proj.owner === Main.myPlayer) {
+                    shakeAt(player.Center.X, player.Center.Y, 6, 10, Math.PI * 0.5, 8, -1);
+                    if (!st.audioOk) sound(SoundID.Dig, player.Center.X, player.Center.Y, 0.85, -0.35);
                 }
             }
         }

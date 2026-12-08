@@ -131,6 +131,9 @@ export const Terraria = {
     },
 
     Graphics: {
+        CameraModifiers: {
+            PunchCameraModifier: Get('Terraria.Graphics.CameraModifiers', 'PunchCameraModifier')
+        },
         Shaders: {
             GameShaders: Get('Terraria.Graphics.Shaders', 'GameShaders')
         }

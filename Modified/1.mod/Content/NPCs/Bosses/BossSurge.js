@@ -1,25 +1,14 @@
 import { Terraria, Modules } from './../../../TL/ModImports.js';
-import { drawFX, fxTexture, drawGlow, drawFlare, glow } from './../../Sticks/StickFX.js';
+import { drawFX, fxTexture, drawGlow, drawFlare, glow, shakeAt } from './../../Sticks/StickFX.js';
 import { sound, dust, light } from './../../Sticks/StickKit.js';
 
 const { Vector2, Color, Rectangle, Effects } = Modules;
 const { Main } = Terraria;
 const DRAW = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 sourceRectangle, Color color, float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)';
 
-let camShakeBroken = false;
-
 export function bossCameraShake(pos, strength = 5, frames = 12, angle = Math.PI / 2) {
-    if (camShakeBroken || Main.netMode === 2 || !pos) return;
-    try {
-        const mod = Terraria.Graphics.CameraModifiers.PunchCameraModifier.new(
-            Vector2.new(pos.X, pos.Y),
-            Vector2.new(Math.cos(angle), Math.sin(angle)),
-            strength, 6, frames, 1200, null
-        );
-        Main.instance.CameraModifiers.Add(mod);
-    } catch (e) {
-        camShakeBroken = true;
-    }
+    if (Main.netMode === 2 || !pos) return;
+    shakeAt(pos.X, pos.Y, strength, frames, angle, 6, 1200);
 }
 
 export function bossDustBurst(x, y, count, dustId, speed = 4, scale = 1.2, noGravity = true) {

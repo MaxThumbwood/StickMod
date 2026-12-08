@@ -222,17 +222,27 @@ export function spawnBurst(proj, x, y, size, kind) {
     } catch (e) { }
 }
 
-// Camera punch for the local player's own big hits (fails safe if the build has no camera modifiers).
+// Terraria native PunchCameraModifier screen shake (fails safe if unavailable).
 let shakeBroken = false;
-export function shake(proj, strength = 4, frames = 10, rot = Math.PI / 2) {
-    if (shakeBroken || proj.owner !== Main.myPlayer || Main.netMode === 2) return;
+const PUNCH_CTOR = 'void .ctor(Vector2 startPosition, Vector2 direction, float strength, float vibrationCyclesPerSecond, int frames, float distanceFalloff, string uniqueIdentity)';
+
+export function shakeAt(x, y, strength = 6, frames = 14, rot = Math.PI / 2, cycles = 8, falloff = -1) {
+    if (shakeBroken || Main.netMode === 2 || Main.DisableCameraShake) return;
     try {
-        const m = Terraria.Graphics.CameraModifiers.PunchCameraModifier.new(proj.Center, Vector2.new(Math.cos(rot), Math.sin(rot)), strength, 6, frames, 1000, null);
+        const Punch = Terraria.Graphics.CameraModifiers.PunchCameraModifier;
+        const m = Punch.new();
+        m[PUNCH_CTOR](Vector2.new(x, y), Vector2.new(Math.cos(rot), Math.sin(rot)), strength, cycles, Math.max(1, Math.round(frames)), falloff, null);
         Main.instance.CameraModifiers.Add(m);
     } catch (e) {
         shakeBroken = true;
         tl.log('[Stick] camera shake unavailable: ' + e);
     }
+}
+
+export function shake(proj, strength = 4, frames = 10, rot = Math.PI / 2, cycles = 6, falloff = 1000) {
+    if (!proj || proj.owner !== Main.myPlayer) return;
+    const c = proj.Center;
+    shakeAt(c.X, c.Y, strength, frames, rot, cycles, falloff);
 }
 
 // Draws frame `frame` of a vertical sprite sheet with `frames` frames at WORLD (x, y).
