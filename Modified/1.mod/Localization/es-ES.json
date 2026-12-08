@@ -119,7 +119,8 @@
     "BoyfriendMicStick": "Palo Micrófono Pulso",
     "HakureiOffering": "Ofrenda Bermellón",
     "KeyOfBabiluSummon": "Llave de la Bóveda del Tirano",
-    "EaSwordStick": "Hoja Soberana de Ruptura"
+    "EaSwordStick": "Hoja Soberana de Ruptura",
+    "CrimsonArchmageStaff": "Bastón de la Archimaga Carmesí"
   },
   "ItemTooltip": {
     "WoodenStick": "[Palo] Subclase cuerpo a cuerpo\nToque: combo de Estocada, Golpe, Estocada\nMantén y suelta: golpe amplio\nMantén más tiempo: hazlo girar y suelta para un golpe fuerte",
@@ -241,7 +242,8 @@
     "BoyfriendMicStick": "[Bastón] Micrófono rítmico de combate\nToque: Cadencia de 4 tiempos acumula Fiebre (+40% daño); cada 4º pulso dispara un Anillo Subgrave\nAmplio: Muro Sonoro Estéreo destruye proyectiles enemigos\nGiro: Aura Tocadiscos emite ondas de choque al ritmo\nPesado: Golpe de Micrófono desata una explosión de graves en área y orbes rebotantes",
     "HakureiOffering": "Invoca a la Doncella del Santuario Carmesí para un Duelo de Cartas de Hechizo\nConsumible; Modo Difícil solo un jugador",
     "KeyOfBabiluSummon": "Invoca al Rey Tirano, Soberano de las Bóvedas\nConsumible; Modo Difícil solo un jugador\n¡Al 30% de vida se vuelve INMUNE y lanza Ruptura del Mundo — sobrevive hasta 0.0s!",
-    "EaSwordStick": "[Bastón] Reliquia giratoria de ruptura del Rey Tirano\nToque: abre Portales Dorados estacionarios que disparan 4 tipos de reliquias\nAmplio: desata 3 ondas cortantes carmesí que detonan al impactar\nGiro: acelera los cilindros de obsidiana encadenando rayos carmesí y reliquias guiadas\nPesado: Postura Soberana barre un rayo animado Ruptura del Mundo siguiendo tu cursor"
+    "EaSwordStick": "[Bastón] Reliquia giratoria de ruptura del Rey Tirano\nToque: abre Portales Dorados estacionarios que disparan 4 tipos de reliquias\nAmplio: desata 3 ondas cortantes carmesí que detonan al impactar\nGiro: acelera los cilindros de obsidiana encadenando rayos carmesí y reliquias guiadas\nPesado: Postura Soberana barre un rayo animado Ruptura del Mundo siguiendo tu cursor",
+    "CrimsonArchmageStaff": "¡Camina por la senda de las explosiones!\nEntona un cántico de 4.25s apilando 5 círculos arcanos y desata una EXPLOSIÓN de 1300-1500 de daño\nDrena todo tu maná, te hace colapsar brevemente y tiene 1 minuto de enfriamiento"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Palo de madera",
@@ -489,7 +491,8 @@
     "EaSwordStickProjectile": "Hoja Soberana de Ruptura",
     "GobWeaponProj": "Reliquia de la Bóveda",
     "EaPlayerSlash": "Corte de Ruptura",
-    "EaPlayerBeam": "Ruptura del Mundo"
+    "EaPlayerBeam": "Ruptura del Mundo",
+    "CrimsonArchmageStaffProjectile": "Explosión Carmesí"
   },
   "BuffName": {
     "GazeCooldown": "Recarga del embiste de Cthulhu",
@@ -499,7 +502,8 @@
     "TitaniumWard": "Barrera de titanio",
     "Radiance": "Resplandor",
     "StarDragonCall": "Dragón de polvo estelar",
-    "StarDragonRest": "Dragón en reposo"
+    "StarDragonRest": "Dragón en reposo",
+    "ExplosionExhausted": "Agotamiento por Explosión"
   },
   "BuffDescription": {
     "GazeCooldown": "El embiste de la Mirada de Cthulhu se está recargando",
@@ -509,7 +513,8 @@
     "TitaniumWard": "Fragmentos de titanio orbitan a tu alrededor y reducen el daño recibido",
     "Radiance": "Tu Palo Caliburn brilla con luz sagrada",
     "StarDragonCall": "Un dragón de polvo estelar lucha por ti",
-    "StarDragonRest": "El dragón del Palo tejeestrellas está descansando"
+    "StarDragonRest": "El dragón del Palo tejeestrellas está descansando",
+    "ExplosionExhausted": "Totalmente agotado tras lanzar Explosión — no puedes volver a lanzarla hasta recuperarte"
   },
   "NPCName": {
     "Stickwright": "Artesana de palos",

@@ -4,12 +4,12 @@ A fan-made Terraria Mobile mod by Maxthumbwood that adds a whole stick weapon cl
 
 ## Whats in the mod
 
-- 120 new items in total.
-- 88 stick weapons covering wood, pre-Hardmode ores, evil biomes, vanilla bosses, Hardmode ores, events, lunar pillars, post-Moon Lord, and custom boss drops. Each stick has its own swing, twirl, stab, heavy attack, and hit effects, and some let you roll, glide, pogo, or fly around.
+- 121 new items in total.
+- 89 stick weapons covering wood, pre-Hardmode ores, evil biomes, vanilla bosses, Hardmode ores, events, lunar pillars, post-Moon Lord, and custom boss drops. Each stick has its own swing, twirl, stab, heavy attack, and hit effects, and some let you roll, glide, pogo, or fly around.
 - 25 stick accessories (16 base grips, wraps, tips, varnishes, charms, and idols, plus 9 Tinkerer's Workshop combos).
 - 8 custom bosses: Cloud Martialist, Lunar Guardian, Grand Archmage, Tempest Navigator, Monkey King, Beatbox Rival, Crimson Shrine Maiden, and Tyrant King. 7 of them have summon items, while Monkey King hides in disguise as a critter in the world. A few fights have their own mechanics like Beatbox Rival's rhythm duel and Crimson Shrine Maiden's bullet hell, and every boss drops its own stick weapon.
 - The Stickwright, a town NPC who moves in and sells stick gear, plus an in-game Stick Codex button so you can check every stick and what it does without going to a wiki.
-- 8 new buffs.
+- 9 new buffs.
 - Compressed boss music and textures so the mod is smaller to download and loads faster on mobile.
 
 ## How to install

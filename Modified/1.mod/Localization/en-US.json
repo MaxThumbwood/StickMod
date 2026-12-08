@@ -119,7 +119,8 @@
     "BoyfriendMicStick": "Pulse Mic Stick",
     "HakureiOffering": "Vermilion Offering",
     "KeyOfBabiluSummon": "Vault Key of the Tyrant",
-    "EaSwordStick": "Sovereign Rupture Blade"
+    "EaSwordStick": "Sovereign Rupture Blade",
+    "CrimsonArchmageStaff": "Crimson Archmage's Staff"
   },
   "ItemTooltip": {
     "WoodenStick": "[Stick] Melee subclass\nTap: Stab, Swing, Stab combo\nHold and release: wide swing\nHold longer: twirl it, release for a heavy swing",
@@ -241,7 +242,8 @@
     "BoyfriendMicStick": "[Stick] Rhythm combo microphone stand\nTap: 4-Beat Cadence builds Fever (+40% dmg); every 4th beat blasts a piercing Sub-Bass Ring\nWide swing: Stereo Soundwave Wall shatters hostile projectiles and pushes foes\nTwirl: Turntable Scratch Aura pulses BPM shockwaves around you\nHeavy swing: Mic Drop triggers a massive AoE Bass Slam and bouncing resonance chord orbs!",
     "HakureiOffering": "Summons the Crimson Shrine Maiden for a Spell Card duel\nConsumable; Hardmode single-player only\nDodge bullet curtains with your glowing center hitbox and capture Spell Cards for bonus gold!",
     "KeyOfBabiluSummon": "Summons the Tyrant King, Sovereign of Vaults\nConsumable; Hardmode single-player only\nAt 30% HP he becomes IMMUNE and casts World Sunder — survive until 0.0s to win!",
-    "EaSwordStick": "[Stick] The Tyrant King's rotating obsidian rupture relic\nTap: opens stationary golden Vault Portals firing 4 distinct relic archetypes (piercing, homing Ichor, explosive, boomerang)\nWide swing: unleashes 3 crimson Spatial Rupture slash waves that detonate on impact\nTwirl: hyper-spins the obsidian drums, chaining crimson rupture lightning and summoning homing relics\nHeavy swing: Sovereign Stance sweeps an animated World Sunder beam tracking your cursor!"
+    "EaSwordStick": "[Stick] The Tyrant King's rotating obsidian rupture relic\nTap: opens stationary golden Vault Portals firing 4 distinct relic archetypes (piercing, homing Ichor, explosive, boomerang)\nWide swing: unleashes 3 crimson Spatial Rupture slash waves that detonate on impact\nTwirl: hyper-spins the obsidian drums, chaining crimson rupture lightning and summoning homing relics\nHeavy swing: Sovereign Stance sweeps an animated World Sunder beam tracking your cursor!",
+    "CrimsonArchmageStaff": "Walk the path of explosions!\nChants for 4.25s while stacking 5 arcane circles, then unleashes a massive 1300-1500 damage EXPLOSION\nDrains all mana, collapses you briefly, and has a 1-minute cooldown"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Wooden Stick",
@@ -489,7 +491,8 @@
     "EaSwordStickProjectile": "Sovereign Rupture Blade",
     "GobWeaponProj": "Vault Relic",
     "EaPlayerSlash": "Rupture Slash",
-    "EaPlayerBeam": "World Sunder"
+    "EaPlayerBeam": "World Sunder",
+    "CrimsonArchmageStaffProjectile": "Crimson Explosion"
   },
   "BuffName": {
     "GazeCooldown": "Cthulhu Dash Cooldown",
@@ -499,7 +502,8 @@
     "TitaniumWard": "Titanium Barrier",
     "Radiance": "Radiance",
     "StarDragonCall": "Stardust Dragon",
-    "StarDragonRest": "Dragon at Rest"
+    "StarDragonRest": "Dragon at Rest",
+    "ExplosionExhausted": "Explosion Exhaustion"
   },
   "BuffDescription": {
     "GazeCooldown": "Cthulhu's Gaze dash is recharging",
@@ -509,7 +513,8 @@
     "TitaniumWard": "Titanium shards orbit you, reducing damage taken",
     "Radiance": "Your Caliburn Stick glows with holy light",
     "StarDragonCall": "A stardust dragon fights for you",
-    "StarDragonRest": "The Starweaver's dragon is resting"
+    "StarDragonRest": "The Starweaver's dragon is resting",
+    "ExplosionExhausted": "Completely drained after casting Explosion — cannot cast again until recovered"
   },
   "NPCName": {
     "Stickwright": "Stickwright",

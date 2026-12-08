@@ -10,6 +10,7 @@ import { StickLoot } from './../Content/Global/StickLoot.js';
 import { StickShop } from './../Content/Global/StickShop.js';
 import { StickProjectileImpacts } from './../Content/Global/StickProjectileImpacts.js';
 import { CodexInputBlock } from './../Content/Global/CodexInputBlock.js';
+import { ExplosionPlayer } from './../Content/Explosion/ExplosionSystem.js';
 import { ModPlayer } from './../TL/ModPlayer.js';
 
 export function RegisterGlobal() {
@@ -20,6 +21,7 @@ export function RegisterGlobal() {
     ModPlayer.register(MonkeyClonePlayer);
     ModPlayer.register(MonkeyUIInput);
     ModPlayer.register(MonkeyElementPlayer);
+    ModPlayer.register(ExplosionPlayer);
     GlobalNPC.register(MonkeyFreezeGlobal);
     GlobalNPC.register(MonkeyKingDisguiseGlobal);
 }

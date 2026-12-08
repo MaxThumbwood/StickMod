@@ -8,6 +8,7 @@ import { GilgameshSystem } from './../Content/Gilgamesh/GilgameshEngine.js';
 import { ModSystem } from './../TL/ModSystem.js';
 import { BossMusicSystem } from './../Content/Systems/BossMusic.js';
 import { StickwrightDaySystem } from './../Content/NPCs/Stickwright.js';
+import { ExplosionSystem } from './../Content/Explosion/ExplosionSystem.js';
 
 export function RegisterSystems() {
     ModSystem.register(BossMusicSystem);
@@ -19,4 +20,5 @@ export function RegisterSystems() {
     ModSystem.register(FnfRhythmSystem);
     ModSystem.register(ReimuDanmakuSystem);
     ModSystem.register(GilgameshSystem);
+    ModSystem.register(ExplosionSystem);
 }

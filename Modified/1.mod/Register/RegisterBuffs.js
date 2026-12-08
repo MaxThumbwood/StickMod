@@ -8,6 +8,7 @@ import { TitaniumWard } from './../Content/Buffs/TitaniumWard.js';
 import { Radiance } from './../Content/Buffs/Radiance.js';
 import { StarDragonCall } from './../Content/Buffs/StarDragonCall.js';
 import { StarDragonRest } from './../Content/Buffs/StarDragonRest.js';
+import { ExplosionExhausted } from './../Content/Buffs/ExplosionExhausted.js';
 
 export function RegisterBuffs() {
     ModBuff.register(GazeCooldown);
@@ -18,4 +19,5 @@ export function RegisterBuffs() {
     ModBuff.register(Radiance);
     ModBuff.register(StarDragonCall);
     ModBuff.register(StarDragonRest);
+    ModBuff.register(ExplosionExhausted);
 }

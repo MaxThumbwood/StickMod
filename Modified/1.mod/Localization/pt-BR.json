@@ -119,7 +119,8 @@
     "BoyfriendMicStick": "Bastão Microfone Pulso",
     "HakureiOffering": "Oferenda Vermelhão",
     "KeyOfBabiluSummon": "Chave do Cofre do Tirano",
-    "EaSwordStick": "Lâmina Soberana da Ruptura"
+    "EaSwordStick": "Lâmina Soberana da Ruptura",
+    "CrimsonArchmageStaff": "Cajado da Arquimaga Carmesim"
   },
   "ItemTooltip": {
     "WoodenStick": "[Bastão] Subclasse corpo a corpo\nToque: combo de Estocada, Golpe, Estocada\nSegure e solte: golpe amplo\nSegure por mais tempo: gire-o e solte para um golpe forte",
@@ -241,7 +242,8 @@
     "BoyfriendMicStick": "[Bastão] Microfone rítmico de combate\nToque: Cadência de 4 tempos gera Febre (+40% dano); cada 4º tempo dispara um Anel Subgrave\nAmplo: Parede Sonora Estéreo destrói projéteis inimigos\nGiro: Aura Toca-Discos pulsa ondas de choque no ritmo\nPesado: Queda do Microfone causa impacto em área e orbes quicantes",
     "HakureiOffering": "Invoca a Donzela do Santuário Carmesim para um Duelo de Cartas de Feitiço\nConsumível; Modo Difícil apenas um jogador",
     "KeyOfBabiluSummon": "Invoca o Rei Tirano, Soberano dos Cofres\nConsumível; Modo Difícil apenas um jogador\nCom 30% de vida ele fica IMUNE e conjura Ruptura do Mundo — sobreviva até 0.0s!",
-    "EaSwordStick": "[Bastão] Relíquia giratória de ruptura do Rei Tirano\nToque: abre Portais Dourados fixos disparando 4 tipos de relíquias\nAmplo: dispara 3 ondas cortantes carmesim que detonam ao atingir\nGiro: gira os tambores de obsidiana em alta velocidade encadeando raios e relíquias guiadas\nPesado: Postura Soberana varre um feixe animado Ruptura do Mundo seguindo seu cursor"
+    "EaSwordStick": "[Bastão] Relíquia giratória de ruptura do Rei Tirano\nToque: abre Portais Dourados fixos disparando 4 tipos de relíquias\nAmplo: dispara 3 ondas cortantes carmesim que detonam ao atingir\nGiro: gira os tambores de obsidiana em alta velocidade encadeando raios e relíquias guiadas\nPesado: Postura Soberana varre um feixe animado Ruptura do Mundo seguindo seu cursor",
+    "CrimsonArchmageStaff": "Trilhe o caminho das explosões!\nEntoa um cântico de 4.25s empilhando 5 círculos arcanos e dispara uma EXPLOSÃO de 1300-1500 de dano\nDrena toda a mana, derruba você brevemente e tem recarga de 1 minuto"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Bastão de Madeira",
@@ -489,7 +491,8 @@
     "EaSwordStickProjectile": "Lâmina Soberana da Ruptura",
     "GobWeaponProj": "Relíquia do Cofre",
     "EaPlayerSlash": "Corte da Ruptura",
-    "EaPlayerBeam": "Ruptura do Mundo"
+    "EaPlayerBeam": "Ruptura do Mundo",
+    "CrimsonArchmageStaffProjectile": "Explosão Carmesim"
   },
   "BuffName": {
     "GazeCooldown": "Recarga da Investida de Cthulhu",
@@ -499,7 +502,8 @@
     "TitaniumWard": "Barreira de Titânio",
     "Radiance": "Radiância",
     "StarDragonCall": "Dragão de Pó Estelar",
-    "StarDragonRest": "Dragão Descansando"
+    "StarDragonRest": "Dragão Descansando",
+    "ExplosionExhausted": "Exaustão da Explosão"
   },
   "BuffDescription": {
     "GazeCooldown": "A investida do Olhar de Cthulhu está recarregando",
@@ -509,7 +513,8 @@
     "TitaniumWard": "Fragmentos de titânio orbitam você, reduzindo o dano recebido",
     "Radiance": "Seu Bastão Caliburn brilha com luz sagrada",
     "StarDragonCall": "Um dragão de pó estelar luta por você",
-    "StarDragonRest": "O dragão do Bastão Tecelão Estelar está descansando"
+    "StarDragonRest": "O dragão do Bastão Tecelão Estelar está descansando",
+    "ExplosionExhausted": "Completamente esgotado após conjurar Explosão — não é possível conjurar novamente até se recuperar"
   },
   "NPCName": {
     "Stickwright": "Artesã de Bastões",
