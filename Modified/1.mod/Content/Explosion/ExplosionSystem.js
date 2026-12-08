@@ -12,13 +12,17 @@ const NC = (ns, name) => { try { return new NativeClass(ns, name); } catch (_) {
 const LegacyGameInterfaceLayer = NC('Terraria.UI', 'LegacyGameInterfaceLayer');
 const InterfaceScaleType = NC('Terraria.UI', 'InterfaceScaleType');
 const SpriteSortMode = NC('Microsoft.Xna.Framework.Graphics', 'SpriteSortMode');
+const BlendState = NC('Microsoft.Xna.Framework.Graphics', 'BlendState');
+const DepthStencilState = NC('Microsoft.Xna.Framework.Graphics', 'DepthStencilState');
 const XMatrix = NC('Microsoft.Xna.Framework', 'Matrix');
+const XNAUnityRunner = NC('', 'XNAUnityRunner');
 
 const DRAW_RECT = 'void Draw(Texture2D texture, Rectangle destinationRectangle, Color color)';
 const DRAW_TEXT = 'void DrawBorderStringFourWay(SpriteBatch sb, SpriteFont font, string text, float x, float y, Color textColor, Color borderColor, Vector2 origin, float scale)';
 const SB_BEGIN = 'void Begin(SpriteSortMode sortMode, BlendState blendState, SamplerState samplerState, DepthStencilState depthStencilState, RasterizerState rasterizerState, Effect effect, Nullable`1 transformMatrix, bool defferedBatch)';
 
-const LAYER_NAME = 'StickMod: Explosion HUD';
+const ATMO_LAYER_NAME = 'StickMod: Explosion Atmosphere';
+const SUBTITLE_LAYER_NAME = 'StickMod: Explosion Subtitles';
 
 export const EXPLOSION_COOLDOWN_TICKS = 3600; // 1 full minute (60s at 60 FPS)
 export const EXPLOSION_COLLAPSE_TICKS = 270;  // 4.5s dramatic face-plant collapse
@@ -281,6 +285,8 @@ function updateExplosionAudioPause() {
 // ---------------- Cinematic HUD State (Chant Text, Vignette, Impact Frame, Flash) ----------------
 const hud = {
     chantText: '',
+    lastChantText: '',
+    lineFade: 0,        // 0..1 smooth fade-in / glide-up when a new chant line appears
     chantProgress: 0,   // 0..1 during chant + gathering
     chantActive: false,
     shoutTicks: 0,      // ticks remaining for vocal "Explosion!!" callout (35.85s..37.85s)
@@ -289,19 +295,21 @@ const hud = {
     flashAlpha: 0,
     flashRgb: [255, 240, 185],
     impactFrame: 0,
-    letterbox: 0,
     collapseQuoteTicks: 0,
     toastText: '',
     toastTicks: 0,
     age: 0,
 };
 
-export function setExplosionHudChant(text, progress, vignette, letterboxTarget) {
+export function setExplosionHudChant(text, progress, vignette, _unusedLetterbox = 0) {
     hud.chantActive = true;
+    if (text !== hud.lastChantText) {
+        hud.lastChantText = text;
+        if (text) hud.lineFade = 0;
+    }
     hud.chantText = text;
     hud.chantProgress = Math.max(0, Math.min(1, progress));
     hud.vignetteAlpha = Math.max(hud.vignetteAlpha, vignette);
-    hud.letterbox += (letterboxTarget - hud.letterbox) * 0.14;
 }
 
 export function triggerExplosionHudShout() {
@@ -317,11 +325,13 @@ export function triggerExplosionHudImpactFrame(frames = 6) {
 export function triggerExplosionHudBoom() {
     hud.chantActive = false;
     hud.chantText = '';
+    hud.lastChantText = '';
+    hud.lineFade = 0;
     hud.shoutTicks = 0;
-    hud.boomTicks = 120;
+    hud.boomTicks = 130;
     hud.flashAlpha = 0.96;
-    hud.flashRgb = [255, 246, 200];
-    hud.vignetteAlpha = 0.78;
+    hud.flashRgb = [255, 248, 210];
+    hud.vignetteAlpha = 0.85;
 }
 
 export function triggerExplosionHudPulse(alpha = 0.32, rgb = [255, 165, 58]) {
@@ -332,11 +342,61 @@ export function triggerExplosionHudPulse(alpha = 0.32, rgb = [255, 165, 58]) {
 export function clearExplosionHudCast() {
     hud.chantActive = false;
     hud.chantText = '';
+    hud.lastChantText = '';
+    hud.lineFade = 0;
     hud.shoutTicks = 0;
 }
 
 function rgba(r, g, b, a) {
     return Color.new(Math.round(r), Math.round(g), Math.round(b), Math.max(0, Math.min(255, Math.round(a))));
+}
+
+function addCol(r, g, b, a = 1) {
+    return Color.new(
+        Math.max(0, Math.min(255, Math.round(r * a))),
+        Math.max(0, Math.min(255, Math.round(g * a))),
+        Math.max(0, Math.min(255, Math.round(b * a))),
+        0
+    );
+}
+
+// Query true edge-to-edge physical viewport dimensions so notched / 20:9 phones NEVER show cutout seams!
+function getFullViewport() {
+    let w = Math.max(320, Number(Main.screenWidth) || 960);
+    let h = Math.max(200, Number(Main.screenHeight) || 540);
+    try {
+        const vp = Main.instance?.GraphicsDevice?.Viewport;
+        if (vp) {
+            const vw = Number(vp.Width) || 0, vh = Number(vp.Height) || 0;
+            if (vw > w) w = vw;
+            if (vh > h) h = vh;
+        }
+    } catch (_) { }
+    try {
+        if (XNAUnityRunner) {
+            const rw = Number(XNAUnityRunner.ScreenWidth) || 0;
+            const rh = Number(XNAUnityRunner.ScreenHeight) || 0;
+            if (rw > w) w = rw;
+            if (rh > h) h = rh;
+        }
+    } catch (_) { }
+    return { w, h };
+}
+
+function beginIdentityBatch(sb, additive = false) {
+    try {
+        sb['void End()']();
+        sb[SB_BEGIN](
+            SpriteSortMode.Deferred,
+            additive && BlendState ? BlendState.Additive : (BlendState ? BlendState.AlphaBlend : null),
+            Main.DefaultSamplerState ?? null,
+            DepthStencilState ? DepthStencilState.None : null,
+            Main.Rasterizer ?? null,
+            null,
+            XMatrix.Identity,
+            true
+        );
+    } catch (_) { }
 }
 
 function measureStr(t) {
@@ -348,37 +408,36 @@ function measureStr(t) {
     }
 }
 
-const textQueue = [];
 let tmpOrigin = null;
-
-function queueText(t, x, y, col, scale = 0.8, align = 'center', borderAlpha = 1) {
+function drawTextNow(sb, t, x, y, col, scale = 0.85, align = 'center', borderCol = null) {
     if (!t) return;
-    textQueue.push({ t: String(t), x, y, col, scale, align, borderAlpha });
-}
-
-function flushTexts(sb) {
-    if (!textQueue.length) return;
     const font = Terraria.GameContent.FontAssets.MouseText.Value;
-    try {
-        sb['void End()']();
-        sb[SB_BEGIN](SpriteSortMode.Deferred, null, null, null, null, null, XMatrix.Identity, true);
-    } catch (_) { }
     const origin = tmpOrigin || (tmpOrigin = Vector2.new(0, 0));
-    for (let i = 0; i < textQueue.length; i++) {
-        const e = textQueue[i];
-        let px = e.x;
-        if (e.align === 'center') px -= measureStr(e.t).x * e.scale * 0.5;
-        else if (e.align === 'right') px -= measureStr(e.t).x * e.scale;
-        const border = rgba(12, 2, 6, 255 * e.borderAlpha);
-        try { Utils[DRAW_TEXT](sb, font, e.t, px, e.y, e.col, border, origin, e.scale); } catch (_) { }
-    }
-    textQueue.length = 0;
+    let px = x;
+    if (align === 'center') px -= measureStr(t).x * scale * 0.5;
+    else if (align === 'right') px -= measureStr(t).x * scale;
+    const border = borderCol || rgba(14, 3, 6, 245);
+    try { Utils[DRAW_TEXT](sb, font, String(t), px, y, col, border, origin, scale); } catch (_) { }
 }
 
 function fillRect(sb, x, y, w, h, col) {
     if (w <= 0 || h <= 0) return;
     const pix = Terraria.GameContent.TextureAssets.MagicPixel.Value;
     sb[DRAW_RECT](pix, Rectangle.new(Math.round(x), Math.round(y), Math.round(w), Math.round(h)), col);
+}
+
+// Feathered horizontal gradient strip (soft transparent tips fading into rich obsidian-crimson center)
+function drawFeatheredStrip(sb, cx, y, totalW, h, r, g, b, peakAlpha, slices = 16) {
+    const sw = totalW / slices;
+    const left = cx - totalW * 0.5;
+    for (let i = 0; i < slices; i++) {
+        const u = (i + 0.5) / slices; // 0..1
+        // Smooth raised-cosine bell envelope across horizontal width
+        const env = Math.sin(u * Math.PI);
+        const a = peakAlpha * Math.pow(env, 0.72);
+        if (a < 2) continue;
+        fillRect(sb, left + i * sw, y, Math.ceil(sw) + 1, h, rgba(r, g, b, a));
+    }
 }
 
 function wrapText(str, maxChars) {
@@ -401,111 +460,188 @@ function tickHud() {
     if (hud.boomTicks > 0) hud.boomTicks--;
     if (hud.collapseQuoteTicks > 0) hud.collapseQuoteTicks--;
     if (hud.toastTicks > 0) hud.toastTicks--;
+    if (hud.chantActive && hud.chantText) {
+        hud.lineFade = Math.min(1, hud.lineFade + 0.11);
+    } else {
+        hud.lineFade = Math.max(0, hud.lineFade - 0.14);
+    }
 
     if (hud.flashAlpha > 0) {
-        hud.flashAlpha = Math.max(0, hud.flashAlpha - (hud.flashAlpha > 0.50 ? 0.024 : 0.014));
+        hud.flashAlpha = Math.max(0, hud.flashAlpha - (hud.flashAlpha > 0.50 ? 0.022 : 0.013));
         if (hud.flashAlpha < 0.55 && hud.boomTicks > 0) hud.flashRgb = [255, 84, 34];
     }
     if (!hud.chantActive) {
         hud.vignetteAlpha = Math.max(0, hud.vignetteAlpha - 0.012);
-        hud.letterbox *= 0.90;
-        if (hud.letterbox < 0.5) hud.letterbox = 0;
     }
 }
 
-function drawExplosionHud() {
+// Layer 1 (index 0, BEHIND game hotbar/hearts/touch buttons): Edge-to-edge full-screen atmosphere!
+function drawExplosionAtmosphere() {
     if (Main.gameMenu) return;
-    const any = hud.chantActive || hud.shoutTicks > 0 || hud.boomTicks > 0 || hud.vignetteAlpha > 0.01 ||
-        hud.flashAlpha > 0.01 || hud.impactFrame > 0 || hud.letterbox > 1 ||
+    const any = hud.vignetteAlpha > 0.01 || hud.flashAlpha > 0.01 || hud.impactFrame > 0;
+    if (!any) return;
+
+    const sb = Main.spriteBatch;
+    if (!sb) return;
+    const { w: sw, h: sh } = getFullViewport();
+    const ox = -32, oy = -32, ow = sw + 64, oh = sh + 64; // Overscan eliminates notch/cutout seams!
+
+    beginIdentityBatch(sb, false);
+
+    // 1. Silky-smooth edge-to-edge radial crimson-obsidian vignette
+    if (hud.vignetteAlpha > 0.01) {
+        const vig = fxTexture('ExplosionVignette');
+        if (vig) {
+            const pulse = 0.90 + Math.sin(hud.age * 0.18) * 0.10;
+            const va = Math.min(0.95, hud.vignetteAlpha * pulse);
+            sb[DRAW_RECT](vig, Rectangle.new(ox, oy, ow, oh), rgba(255, 255, 255, va * 235));
+            // Subtle warm crimson magic edge bloom as spell approaches climax
+            if (hud.vignetteAlpha > 0.28) {
+                const bloom = Math.min(0.45, (hud.vignetteAlpha - 0.28) * 0.72) * pulse;
+                sb[DRAW_RECT](vig, Rectangle.new(ox, oy, ow, oh), addCol(255, 72, 24, bloom));
+            }
+        }
+    }
+
+    // 2. Pre-Detonation 240ms Anime Eclipse Blackout Impact Frame (edge-to-edge!)
+    if (hud.impactFrame > 0) {
+        fillRect(sb, ox, oy, ow, oh, rgba(8, 2, 4, 215));
+    }
+
+    // 3. Blinding White-Gold -> Fiery Crimson Detonation Screen Flash (edge-to-edge!)
+    if (hud.flashAlpha > 0.01) {
+        const [fr, fg, fb] = hud.flashRgb;
+        fillRect(sb, ox, oy, ow, oh, rgba(fr, fg, fb, Math.min(0.90, hud.flashAlpha) * 235));
+    }
+}
+
+// Layer 2 (above world, 1:1 physical pixel space): Triple-AAA Anime Chant Subtitles & Callouts!
+function drawExplosionSubtitles() {
+    if (Main.gameMenu) return;
+    const any = (hud.chantActive && hud.chantText) || hud.shoutTicks > 0 || hud.boomTicks > 0 ||
         hud.collapseQuoteTicks > 0 || hud.toastTicks > 0;
     if (!any) return;
 
     const sb = Main.spriteBatch;
     if (!sb) return;
-    const sw = Math.max(320, Number(Main.screenWidth) || 960);
-    const sh = Math.max(200, Number(Main.screenHeight) || 540);
-    textQueue.length = 0;
+    const { w: sw, h: sh } = getFullViewport();
+    const ui = Math.max(0.75, Math.min(1.85, sh / 540));
 
-    // 1. Deep Crimson-Black Contrast Vignette
-    if (hud.vignetteAlpha > 0.01) {
-        const vig = fxTexture('ExplosionVignette');
-        if (vig) {
-            const pulse = 0.92 + Math.sin(hud.age * 0.22) * 0.08;
-            sb[DRAW_RECT](vig, Rectangle.new(0, 0, sw, sh), rgba(255, 255, 255, Math.min(0.95, hud.vignetteAlpha * pulse) * 235));
-        }
-    }
+    // Switch to 1:1 physical Identity space BEFORE drawing panels AND text so they align to the pixel!
+    beginIdentityBatch(sb, false);
 
-    // 2. Anime Pre-Detonation Blackout Impact Frame (43.80s..44.04s)
-    if (hud.impactFrame > 0) {
-        fillRect(sb, 0, 0, sw, sh, rgba(10, 2, 4, 195));
-    }
-
-    // 3. Blinding White-Gold -> Crimson Explosion Screen Flash
-    if (hud.flashAlpha > 0.01) {
-        const [fr, fg, fb] = hud.flashRgb;
-        fillRect(sb, 0, 0, sw, sh, rgba(fr, fg, fb, Math.min(0.88, hud.flashAlpha) * 230));
-    }
-
-    // 4. Subtle Cinematic Crimson Letterbox Framing during chant/blast
-    const lb = Math.round(hud.letterbox);
-    if (lb > 1) {
-        fillRect(sb, 0, 0, sw, lb, rgba(10, 2, 4, 215));
-        fillRect(sb, 0, sh - lb, sw, lb, rgba(10, 2, 4, 215));
-        fillRect(sb, 0, lb - 2, sw, 2, rgba(255, 118, 42, 185));
-        fillRect(sb, 0, sh - lb, sw, 2, rgba(255, 62, 42, 185));
-    }
-
-    // 5. Dramatic Live Chant Subtitle Box + Channeling Progress Bar
+    // 1. Triple-AAA Feathered Anime Chant Subtitle Ribbon (safely below top hotbar & hearts!)
     if (hud.chantActive && hud.chantText && hud.shoutTicks <= 0) {
-        const lines = wrapText(hud.chantText, sw < 640 ? 44 : 62);
-        const boxW = Math.min(sw - 40, 620);
-        const boxH = lines.length * 24 + 28;
-        const bx = Math.round((sw - boxW) * 0.5);
-        const by = Math.max(lb + 14, Math.round(sh * 0.13));
+        const fade = Math.max(0, Math.min(1, hud.lineFade));
+        const ease = 1 - Math.pow(1 - fade, 3);
+        const slideY = Math.round((1 - ease) * 8 * ui);
+        const textScale = 0.90 * ui;
+        const maxChars = sw < 760 ? 44 : 64;
+        const lines = wrapText(hud.chantText, maxChars);
 
-        fillRect(sb, bx, by, boxW, boxH, rgba(16, 3, 6, 200));
-        fillRect(sb, bx, by, boxW, 2, rgba(255, 198, 76, 225));
-        fillRect(sb, bx, by + boxH - 2, boxW, 2, rgba(255, 70, 42, 225));
-
-        const progW = Math.round((boxW - 16) * hud.chantProgress);
-        fillRect(sb, bx + 8, by + boxH - 10, boxW - 16, 4, rgba(45, 12, 16, 220));
-        fillRect(sb, bx + 8, by + boxH - 10, progW, 4, rgba(255, Math.round(190 - 110 * hud.chantProgress), 52, 255));
-
+        let maxLineW = 0;
         for (let i = 0; i < lines.length; i++) {
-            queueText(lines[i], sw * 0.5, by + 8 + i * 24, rgba(255, 240, 196, 255), 0.80, 'center', 1);
+            const lw = measureStr(lines[i]).x * textScale;
+            if (lw > maxLineW) maxLineW = lw;
+        }
+        const ribW = Math.min(sw * 0.84, Math.max(320 * ui, maxLineW + 130 * ui));
+        const lineStep = Math.round(27 * ui);
+        const ribH = Math.round(lines.length * lineStep + 28 * ui);
+        const cx = sw * 0.5;
+        const by = Math.round(sh * 0.165) + slideY;
+
+        // Soft feathered dark wine-obsidian anime subtitle ribbon
+        drawFeatheredStrip(sb, cx, by, ribW, ribH, 14, 3, 7, 198 * ease, 18);
+        // Inner crimson magic glow wash along center
+        drawFeatheredStrip(sb, cx, by + 2, ribW * 0.84, ribH - 4, 86, 14, 18, 56 * ease, 14);
+        // Fine gold filigree top & bottom hairlines (feathered toward ends!)
+        const lineH = Math.max(1, Math.round(1.6 * ui));
+        drawFeatheredStrip(sb, cx, by, ribW * 0.94, lineH, 255, 206, 98, 225 * ease, 14);
+        drawFeatheredStrip(sb, cx, by + ribH - lineH, ribW * 0.94, lineH, 255, 92, 46, 215 * ease, 14);
+
+        // Sleek luminous channeling progress bar embedded smoothly above bottom filigree
+        const barW = Math.round(ribW * 0.66);
+        const barX = Math.round(cx - barW * 0.5);
+        const barY = by + ribH - Math.round(7 * ui);
+        const barH = Math.max(2, Math.round(3 * ui));
+        const fillW = Math.round(barW * hud.chantProgress);
+        fillRect(sb, barX, barY, barW, barH, rgba(46, 10, 14, 180 * ease));
+        if (fillW > 0) {
+            fillRect(sb, barX, barY, fillW, barH, rgba(255, Math.round(196 - 108 * hud.chantProgress), 48, 245 * ease));
+            fillRect(sb, barX, barY, fillW, Math.max(1, Math.floor(barH * 0.5)), rgba(255, 245, 196, 210 * ease));
+        }
+
+        // Additive anamorphic star crest on top hairline & glowing progress spark bead!
+        const flareTex = fxTexture('ExplosionEyeFlare');
+        if (flareTex) {
+            const crestW = Math.round(58 * ui * (0.92 + Math.sin(hud.age * 0.2) * 0.08));
+            const crestH = Math.round(24 * ui);
+            sb[DRAW_RECT](
+                flareTex,
+                Rectangle.new(Math.round(cx - crestW * 0.5), Math.round(by - crestH * 0.48), crestW, crestH),
+                addCol(255, 185, 78, 0.92 * ease)
+            );
+            if (fillW > 2) {
+                const orbSz = Math.round(22 * ui);
+                sb[DRAW_RECT](
+                    flareTex,
+                    Rectangle.new(Math.round(barX + fillW - orbSz * 0.5), Math.round(barY + barH * 0.5 - orbSz * 0.5), orbSz, orbSz),
+                    addCol(255, 236, 165, 0.95 * ease)
+                );
+            }
+        }
+
+        // Crisp anime subtitle text (warm ivory-gold core with dark ruby outline)
+        for (let i = 0; i < lines.length; i++) {
+            const ty = by + Math.round(9 * ui) + i * lineStep;
+            drawTextNow(sb, lines[i], cx, ty, rgba(255, 244, 212, 255 * ease), textScale, 'center', rgba(18, 3, 8, 245 * ease));
         }
     }
 
-    // 6. Blazing "Explosion!!" Callout (both at vocal shout 35.85s & detonation 44.05s!)
+    // 2. Blazing "Explosion!!" / "EXPLOSION!!" Impact Callout with Wide Anamorphic Lens Flare!
     const callTicks = Math.max(hud.shoutTicks, hud.boomTicks);
     if (callTicks > 0) {
         const isBoom = hud.boomTicks > 0;
         const alpha = Math.min(1, callTicks / 24);
-        const jitterAmp = isBoom ? (callTicks > 75 ? 7 : 2) : (callTicks > 80 ? 4 : 1.5);
+        const jitterAmp = (isBoom ? (callTicks > 75 ? 7 : 2) : (callTicks > 80 ? 4 : 1.5)) * ui;
         const jx = (Math.random() - 0.5) * jitterAmp;
         const jy = (Math.random() - 0.5) * jitterAmp;
-        const boomY = Math.round(sh * 0.15) + jy;
-        const sc = isBoom ? 1.62 : 1.44;
+        const cx = sw * 0.5 + jx;
+        const boomY = Math.round(sh * 0.175) + jy;
+        const label = isBoom ? 'EXPLOSION!!' : 'Explosion!!';
+        const sc = (isBoom ? 1.72 : 1.52) * ui;
+
+        // Wide blazing horizontal crimson-gold anamorphic lens flare slicing behind title!
+        const flareTex = fxTexture('ExplosionEyeFlare');
+        if (flareTex) {
+            const fw = Math.round((isBoom ? 560 : 420) * ui * (0.92 + Math.sin(hud.age * 0.6) * 0.12));
+            const fh = Math.round((isBoom ? 115 : 85) * ui);
+            const cyF = Math.round(boomY + 18 * ui);
+            sb[DRAW_RECT](flareTex, Rectangle.new(Math.round(cx - fw * 0.5), Math.round(cyF - fh * 0.5), fw, fh), addCol(255, 92, 32, 0.88 * alpha));
+            sb[DRAW_RECT](flareTex, Rectangle.new(Math.round(cx - fw * 0.32), Math.round(cyF - fh * 0.30), Math.round(fw * 0.64), Math.round(fh * 0.60)), addCol(255, 236, 150, 0.95 * alpha));
+        }
+
         const pulseCol = (Math.floor(hud.age / 3) % 2 === 0)
-            ? rgba(255, 236, 122, 255 * alpha)
-            : rgba(255, 88, 38, 255 * alpha);
-        queueText(isBoom ? 'EXPLOSION!!' : 'Explosion!!', sw * 0.5 + jx, boomY, pulseCol, sc, 'center', alpha);
+            ? rgba(255, 244, 152, 255 * alpha)
+            : rgba(255, 112, 42, 255 * alpha);
+        drawTextNow(sb, label, cx, boomY, pulseCol, sc, 'center', rgba(36, 4, 8, 255 * alpha));
     }
 
-    // 7. Faithful Collapse Exhaustion Quote
+    // 3. Faithful Collapse Exhaustion Quote (clear of bottom mobile touch controls!)
     if (hud.collapseQuoteTicks > 0 && hud.boomTicks <= 15) {
         const a = Math.min(1, hud.collapseQuoteTicks / 30);
-        const qy = Math.round(sh * 0.78);
-        queueText('*thud*  ...Out of mana. Worth it.', sw * 0.5, qy, rgba(255, 214, 168, 255 * a), 0.82, 'center', a);
+        const qy = Math.round(sh * 0.68);
+        drawFeatheredStrip(sb, sw * 0.5, qy - Math.round(4 * ui), Math.min(sw * 0.64, 420 * ui), Math.round(32 * ui), 14, 3, 7, 165 * a, 14);
+        drawTextNow(sb, '*thud*  ...Out of mana. Worth it.', sw * 0.5, qy, rgba(255, 224, 182, 255 * a), 0.88 * ui, 'center', rgba(16, 4, 8, 240 * a));
     }
 
-    // 8. Cooldown Toast when tapping on 1-minute cooldown
+    // 4. Cooldown Toast when tapping on 1-minute cooldown
     if (hud.toastTicks > 0 && hud.toastText) {
         const a = Math.min(1, hud.toastTicks / 20);
-        queueText(hud.toastText, sw * 0.5, Math.round(sh * 0.72), rgba(255, 138, 118, 255 * a), 0.78, 'center', a);
+        const ty = Math.round(sh * 0.64);
+        drawFeatheredStrip(sb, sw * 0.5, ty - Math.round(4 * ui), Math.min(sw * 0.62, 400 * ui), Math.round(30 * ui), 22, 4, 8, 175 * a, 12);
+        drawTextNow(sb, hud.toastText, sw * 0.5, ty, rgba(255, 152, 128, 255 * a), 0.84 * ui, 'center', rgba(18, 4, 8, 240 * a));
     }
-
-    flushTexts(sb);
 }
 
 // ---------------- ModPlayer: Collapse Physics & 1-Minute Cooldown ----------------
@@ -519,25 +655,48 @@ export class ExplosionPlayer extends ModPlayer {
         if (st.collapse > 0) {
             st.collapse--;
             try {
-                player.velocity.X *= 0.70;
-                player.maxRunSpeed *= 0.20;
-                player.accRunSpeed *= 0.20;
-                player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.78);
+                player.velocity.X *= 0.68;
+                player.maxRunSpeed *= 0.16;
+                player.accRunSpeed *= 0.16;
+                player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.80);
                 const dir = player.direction >= 0 ? 1 : -1;
-                const tip = st.collapse > 30 ? 1.0 : (st.collapse / 30);
-                player.fullRotation = dir * 1.44 * tip;
+                const elapsed = EXPLOSION_COLLAPSE_TICKS - st.collapse;
+                // Dramatic fast fall + subtle impact bounce at frame 10 + slow recovery rise in last 30 frames!
+                let tip = 1.0;
+                if (elapsed < 14) {
+                    const u = elapsed / 14;
+                    tip = u * u * 1.08;
+                } else if (elapsed < 22) {
+                    const b = (elapsed - 14) / 8;
+                    tip = 1.08 - Math.sin(b * Math.PI) * 0.10 - b * 0.08;
+                } else if (st.collapse < 32) {
+                    tip = st.collapse / 32;
+                }
+                player.fullRotation = dir * 1.48 * tip;
+                player.headRotation = dir * 0.25 * tip;
 
-                if (Main.netMode !== 2 && st.collapse % 10 === 0) {
-                    const a = st.collapse * 0.25;
+                // Ground impact dust puff right when face hits the dirt!
+                if (Main.netMode !== 2 && elapsed === 14) {
+                    for (let k = 0; k < 10; k++) {
+                        const d = Terraria.Dust.NewDustPerfect(
+                            Vector2.new(player.Center.X + dir * (12 + Math.random() * 14), player.position.Y + player.height - 2),
+                            31, Vector2.new((Math.random() - 0.5) * 3.2, -0.8 - Math.random() * 1.8), 60, Color.White, 1.15
+                        );
+                        if (d) d.noGravity = false;
+                    }
+                }
+                // Orbiting dizzy golden stars above head while face-planted
+                if (Main.netMode !== 2 && st.collapse % 8 === 0) {
+                    const a = st.collapse * 0.28;
                     const d = Terraria.Dust.NewDustPerfect(
-                        Vector2.new(player.Center.X + Math.cos(a) * 14, player.position.Y - 4 + Math.sin(a) * 5),
-                        228, Vector2.new(0, -0.6), 0, Color.White, 0.9
+                        Vector2.new(player.Center.X + dir * 14 + Math.cos(a) * 14, player.position.Y + 4 + Math.sin(a) * 5),
+                        228, Vector2.new(0, -0.5), 0, Color.White, 0.95
                     );
                     if (d) d.noGravity = true;
                 }
             } catch (_) { }
             if (st.collapse === 0) {
-                try { player.fullRotation = 0; } catch (_) { }
+                try { player.fullRotation = 0; player.headRotation = 0; } catch (_) { }
             }
         }
     }
@@ -547,7 +706,7 @@ export class ExplosionPlayer extends ModPlayer {
         const st = getPState(player.whoAmI);
         st.collapse = 0;
         st.activeProjId = -1;
-        try { player.fullRotation = 0; } catch (_) { }
+        try { player.fullRotation = 0; player.headRotation = 0; } catch (_) { }
         if (player.whoAmI === Main.myPlayer) {
             stopExplosionAudio();
             clearExplosionHudCast();
@@ -566,7 +725,6 @@ export class ExplosionSystem extends ModSystem {
         hud.collapseQuoteTicks = 0;
         hud.vignetteAlpha = 0;
         hud.flashAlpha = 0;
-        hud.letterbox = 0;
     }
 
     OnWorldUnload() {
@@ -574,34 +732,50 @@ export class ExplosionSystem extends ModSystem {
     }
 }
 
-// ---------------- HookHub Interface Layer Installer ----------------
+// ---------------- HookHub Dual Interface Layer Installer ----------------
 let hudInstalled = false;
-let hudLayer = null;
+let atmoLayer = null;
+let subLayer = null;
 let hudTick = 0;
 
-function ensureHudLayer() {
+function ensureHudLayers() {
     try {
         const list = Main.instance?._gameInterfaceLayers;
         if (!list) return;
-        const count = Number(list.Count) || 0;
-        if (!hudLayer && LegacyGameInterfaceLayer && InterfaceScaleType) {
-            hudLayer = LegacyGameInterfaceLayer.new();
-            hudLayer.Name = LAYER_NAME;
-            hudLayer.ScaleType = InterfaceScaleType.UI;
+        const scaleNone = InterfaceScaleType ? (InterfaceScaleType.None ?? InterfaceScaleType.UI) : null;
+        if (!atmoLayer && LegacyGameInterfaceLayer && scaleNone !== null) {
+            atmoLayer = LegacyGameInterfaceLayer.new();
+            atmoLayer.Name = ATMO_LAYER_NAME;
+            atmoLayer.ScaleType = scaleNone;
         }
-        if (!hudLayer) return;
-        let idx = -1;
-        for (let i = 0; i < count; i++) {
-            const it = list.get_Item(i);
-            if (it && it.Name === LAYER_NAME) { idx = i; break; }
+        if (!subLayer && LegacyGameInterfaceLayer && scaleNone !== null) {
+            subLayer = LegacyGameInterfaceLayer.new();
+            subLayer.Name = SUBTITLE_LAYER_NAME;
+            subLayer.ScaleType = scaleNone;
         }
-        if (idx === -1) {
+        // 1. Insert Atmosphere layer at index 0 (behind hotbar, hearts & touch buttons -> zero UI clash!)
+        if (atmoLayer) {
+            const count = Number(list.Count) || 0;
+            let found = false;
+            for (let i = 0; i < count; i++) {
+                const it = list.get_Item(i);
+                if (it && it.Name === ATMO_LAYER_NAME) { found = true; break; }
+            }
+            if (!found) list.Insert(0, atmoLayer);
+        }
+        // 2. Insert Subtitles layer cleanly before Mouse Text / Cursor
+        if (subLayer) {
+            const count = Number(list.Count) || 0;
+            let found = false;
             let insertAt = count;
             for (let i = 0; i < count; i++) {
                 const it = list.get_Item(i);
-                if (it && (it.Name === 'Vanilla: Mouse Text' || it.Name === 'Vanilla: Cursor')) { insertAt = i; break; }
+                if (it && it.Name === SUBTITLE_LAYER_NAME) { found = true; break; }
+                if (it && (it.Name === 'Vanilla: Mouse Text' || it.Name === 'Vanilla: Cursor')) {
+                    if (insertAt === count) insertAt = i;
+                }
             }
-            list.Insert(insertAt, hudLayer);
+            if (!found) list.Insert(insertAt, subLayer);
         }
     } catch (_) { }
 }
@@ -609,13 +783,17 @@ function ensureHudLayer() {
 export function InitExplosionHUD() {
     if (hudInstalled) return;
     hudInstalled = true;
-    registerInterfaceLayerDraw(LAYER_NAME, () => {
-        try { drawExplosionHud(); } catch (_) { }
+    registerInterfaceLayerDraw(ATMO_LAYER_NAME, () => {
+        try { drawExplosionAtmosphere(); } catch (_) { }
+        return true;
+    });
+    registerInterfaceLayerDraw(SUBTITLE_LAYER_NAME, () => {
+        try { drawExplosionSubtitles(); } catch (_) { }
         return true;
     });
     registerUIStateUpdate(null, () => {
         updateExplosionAudioPause();
         if (!Main.gamePaused && !Main.gameInactive && !Main.gameMenu) tickHud();
-        if (++hudTick % 15 === 0) ensureHudLayer();
+        if (++hudTick % 15 === 0) ensureHudLayers();
     });
 }
