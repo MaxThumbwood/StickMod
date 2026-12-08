@@ -769,8 +769,37 @@ function enforceCastLock(player, st, beforeMove) {
     } catch (_) { }
 }
 
+const cleanupCallbacks = [];
+export function registerExplosionCleanup(fn) {
+    if (typeof fn === 'function') cleanupCallbacks.push(fn);
+}
+
+export function resetExplosionSession() {
+    stopExplosionAudio();
+    playerStates.clear();
+    clearExplosionHudCast();
+    hud.boomTicks = 0;
+    hud.collapseQuoteTicks = 0;
+    hud.toastText = '';
+    hud.toastTicks = 0;
+    hud.skyDarken = 0;
+    hud.vignetteAlpha = 0;
+    hud.flashAlpha = 0;
+    hud.impactFrame = 0;
+    for (let i = 0; i < cleanupCallbacks.length; i++) {
+        try { cleanupCallbacks[i](); } catch (_) { }
+    }
+}
+
 // ---------------- ModPlayer: Cast Lock, Interrupt, Collapse Physics & 1-Minute Cooldown ----------------
 export class ExplosionPlayer extends ModPlayer {
+    OnEnterWorld(player) {
+        resetExplosionSession();
+        if (player) {
+            try { player.fullRotation = 0; player.headRotation = 0; } catch (_) { }
+        }
+    }
+
     UpdateEquips(player) {
         if (!player || !player.active) return;
         const st = getPState(player.whoAmI);
@@ -890,19 +919,11 @@ export class ExplosionPlayer extends ModPlayer {
 // ---------------- ModSystem Lifecycle Cleanup ----------------
 export class ExplosionSystem extends ModSystem {
     PreSaveAndQuit() {
-        stopExplosionAudio();
-        playerStates.clear();
-        clearExplosionHudCast();
-        hud.boomTicks = 0;
-        hud.collapseQuoteTicks = 0;
-        hud.skyDarken = 0;
-        hud.vignetteAlpha = 0;
-        hud.flashAlpha = 0;
-        hud.impactFrame = 0;
+        resetExplosionSession();
     }
 
     OnWorldUnload() {
-        this.PreSaveAndQuit();
+        resetExplosionSession();
     }
 }
 
@@ -1006,9 +1027,15 @@ export function InitExplosionHUD() {
         try { drawExplosionSubtitles(); } catch (_) { }
         return true;
     });
+    let wasInMenu = !!Main.gameMenu;
     registerUIStateUpdate(null, () => {
+        const inMenu = !!Main.gameMenu;
+        if (inMenu && !wasInMenu) {
+            resetExplosionSession();
+        }
+        wasInMenu = inMenu;
         updateExplosionAudioPause();
-        if (!Main.gamePaused && !Main.gameInactive && !Main.gameMenu) tickHud();
+        if (!Main.gamePaused && !Main.gameInactive && !inMenu) tickHud();
         if (++hudTick % 15 === 0) ensureHudLayers();
     });
 }

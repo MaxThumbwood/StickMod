@@ -9,6 +9,7 @@ import {
     releaseExplosionCastLock,
     clearActiveExplosionProj,
     isExplosionInterrupted,
+    registerExplosionCleanup,
     triggerExplosionExhaustion,
     playExplosionAudio,
     stopExplosionAudio,
@@ -83,6 +84,7 @@ const PILLAR_HALF_W = 175;
 const PILLAR_H = 760;
 
 const castStates = new Map(); // proj.whoAmI -> state
+registerExplosionCleanup(() => castStates.clear());
 
 // ---------------- Bulletproof Zero-Matrix TRUE-3D Horizontal Disc Sheet Renderer ----------------
 function drawSheet3D(tex, cols, rows, angleRad, periodRad, worldX, worldY, radius, col) {
@@ -373,6 +375,10 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         return false; // Detonation applies exact 1300-1500 AoE damage at S_DETONATE (44.05s)
     }
 
+    OnSpawn(proj) {
+        if (proj) castStates.delete(proj.whoAmI);
+    }
+
     AI(proj) {
         const player = Main.player[proj.owner];
         if (!player || !player.active || player.dead) {
@@ -380,7 +386,17 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             return;
         }
 
+        const nowGameTick = Number(Main.GameUpdateCount) || 0;
         let st = castStates.get(proj.whoAmI);
+        // Guard against stale projectile slot reuse across leave/rejoin without closing the game!
+        if (st && (
+            Number(proj.timeLeft) >= 3998 ||
+            nowGameTick < st.lastGameTick ||
+            (nowGameTick - st.lastGameTick) > 120
+        )) {
+            castStates.delete(proj.whoAmI);
+            st = null;
+        }
         if (!st) {
             const vx = Number(proj.velocity?.X) || 0;
             const vy = Number(proj.velocity?.Y) || 0;
@@ -391,6 +407,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 ticks: 0,
                 sec: 0,
                 startWallMs: 0,
+                lastGameTick: nowGameTick,
                 aimAngle: initAngle,
                 tx: cur.X,
                 ty: groundY,
@@ -439,6 +456,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             st.startWallMs = Date.now();
         }
 
+        st.lastGameTick = nowGameTick;
         st.ticks++;
         const c = player.MountedCenter;
         proj.Center = c;
@@ -458,7 +476,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 if (player.heldProj === proj.whoAmI) player.heldProj = -1;
             } catch (_) { }
             if (Main.netMode !== 2) {
-                // Soft outward release shimmer sparkles around the caster & ground circle
                 for (let k = 0; k < 14; k++) {
                     const a = (k / 14) * Math.PI * 2;
                     spawnPrismSparkle(st, st.tx + Math.cos(a) * 90, st.ty - 60 + Math.sin(a) * 45,
@@ -473,7 +490,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             proj.timeLeft = Math.max(2, Math.ceil((SETTLE_DUR - st.settleSec) * 60) + 6);
 
             // Smoothly decelerate forward rotation -> brief hang -> SLOW REVERSE ROTATION!
-            const revMult = 0.48 - 1.12 * Math.min(1, u * 2.1); // +0.48 -> 0 -> -0.64 reverse!
+            const revMult = 0.48 - 1.12 * Math.min(1, u * 2.1);
             const damp = Math.max(0.18, 1 - u * 0.72);
             for (let i = 0; i < CIRCLES.length; i++) {
                 st.circleAngles[i] += CIRCLES[i].spd * revMult * damp;
@@ -492,10 +509,9 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     if (--st.bolts[i].life <= 0) st.bolts.splice(i, 1);
                 }
                 for (let i = st.ringBursts.length - 1; i >= 0; i--) {
-                    st.ringBursts[i].bornSec -= 0.01; // softly finish active rings
+                    st.ringBursts[i].bornSec -= 0.01;
                     if (st.sec - st.ringBursts[i].bornSec >= st.ringBursts[i].durSec) st.ringBursts.splice(i, 1);
                 }
-                // Shed gentle settling sparkles as the magic circles reverse & dissolve
                 if (u < 0.72 && st.ticks % 4 === 0) {
                     const ci = CIRCLES[Math.floor(Math.random() * CIRCLES.length)];
                     if (st.sec >= ci.at) {
@@ -530,14 +546,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const sec = st.sec;
         proj.timeLeft = Math.max(2, Math.ceil((S_END - sec) * 60) + 12);
 
-        // Smooth aim steering during chant up until "Explosion!!" (35.85s)
-        if (sec < S_SHOUT) {
-            const cur = resolveAimPoint(proj, player, 660, st.aimAngle);
-            const gy = snapToGroundBelow(cur.X, cur.Y, 180);
-            st.tx += (cur.X - st.tx) * 0.12;
-            st.ty += (gy - st.ty) * 0.12;
-        }
-
+        // Target area (st.tx, st.ty) stays strictly locked at the exact location shot on cast start!
         const dir = st.tx >= c.X ? 1 : -1;
         const buildFrac = Math.min(1, sec / S_DETONATE);
 
