@@ -348,8 +348,12 @@ export function clearExplosionHudCast() {
     hud.shoutTicks = 0;
 }
 
+// Premultiplied RGBA for XNA/Terraria's BlendState.AlphaBlend (One, InvSrcAlpha):
+// RGB MUST be multiplied by alpha/255 or translucent shapes glow additively instead of fading out!
 function rgba(r, g, b, a) {
-    return Color.new(Math.round(r), Math.round(g), Math.round(b), Math.max(0, Math.min(255, Math.round(a))));
+    const al = Math.max(0, Math.min(255, Math.round(a)));
+    const k = al / 255;
+    return Color.new(Math.round(r * k), Math.round(g * k), Math.round(b * k), al);
 }
 
 function addCol(r, g, b, a = 1) {
@@ -362,7 +366,6 @@ function addCol(r, g, b, a = 1) {
 }
 
 // Terraria Mobile's SpriteBatch with Matrix.Identity draws in logical Main.screenWidth x Main.screenHeight!
-// (Never use XNAUnityRunner.ScreenWidth physical pixels here — they are ~2x logical coords and push UI off-screen.)
 function getViewport() {
     return {
         w: Math.max(320, Number(Main.screenWidth) || 960),
@@ -417,16 +420,16 @@ function fillRect(sb, x, y, w, h, col) {
     sb[DRAW_RECT](pix, Rectangle.new(Math.round(x), Math.round(y), Math.round(w), Math.round(h)), col);
 }
 
-// Feathered horizontal gradient strip (soft transparent tips fading into rich obsidian-crimson center)
-function drawFeatheredStrip(sb, cx, y, totalW, h, r, g, b, peakAlpha, slices = 16) {
-    const sw = totalW / slices;
-    const left = cx - totalW * 0.5;
-    for (let i = 0; i < slices; i++) {
-        const u = (i + 0.5) / slices; // 0..1
-        const env = Math.sin(u * Math.PI);
-        const a = peakAlpha * Math.pow(env, 0.72);
-        if (a < 2) continue;
-        fillRect(sb, left + i * sw, y, Math.ceil(sw) + 1, h, rgba(r, g, b, a));
+// Single silky-smooth premultiplied anime ribbon texture (zero sliced-rect seams, zero banding!)
+function drawRibbonPanel(sb, cx, y, totalW, h, alpha = 1) {
+    const a = Math.max(0, Math.min(1, alpha));
+    if (a <= 0.01) return;
+    const left = Math.round(cx - totalW * 0.5);
+    const ribTex = fxTexture('ExplosionSubtitleRibbon');
+    if (ribTex) {
+        sb[DRAW_RECT](ribTex, Rectangle.new(left, Math.round(y), Math.round(totalW), Math.round(h)), rgba(255, 255, 255, 255 * a));
+    } else {
+        fillRect(sb, left, y, totalW, h, rgba(16, 4, 9, 210 * a));
     }
 }
 
@@ -475,14 +478,13 @@ function drawExplosionAtmosphere() {
     const sb = Main.spriteBatch;
     if (!sb) return;
     const { w: sw, h: sh } = getViewport();
-    // Generous overscan guarantees zero camera-notch / rounded-corner gap on any mobile aspect ratio!
     const ox = -128, oy = -128, ow = sw + 256, oh = sh + 256;
 
     beginIdentityBatch(sb);
 
     // 1. Cinematic KonoSuba Crimson-Violet Twilight Sky Darkening during chant!
     if (hud.skyDarken > 0.005) {
-        fillRect(sb, ox, oy, ow, oh, rgba(22, 4, 16, Math.min(0.46, hud.skyDarken) * 235));
+        fillRect(sb, ox, oy, ow, oh, rgba(20, 4, 14, Math.min(0.46, hud.skyDarken) * 235));
     }
 
     // 2. Symmetrical Edge-to-Edge Radial Crimson-Obsidian Vignette centered cleanly on [0..sw, 0..sh]
@@ -494,7 +496,7 @@ function drawExplosionAtmosphere() {
             const vx = -24, vy = -24, vw = sw + 48, vh = sh + 48;
             sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), rgba(255, 255, 255, va * 230));
             if (hud.vignetteAlpha > 0.28) {
-                const bloom = Math.min(0.45, (hud.vignetteAlpha - 0.28) * 0.72) * pulse;
+                const bloom = Math.min(0.42, (hud.vignetteAlpha - 0.28) * 0.68) * pulse;
                 sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), addCol(255, 72, 24, bloom));
             }
         }
@@ -503,13 +505,10 @@ function drawExplosionAtmosphere() {
     // 3. Pre-Detonation 240ms Iconic 3-Phase KonoSuba Sakuga B&W / Crimson-Black Impact Frames!
     if (hud.impactFrame > 0) {
         if (hud.impactFrame >= 10) {
-            // Frame 1: Deep eclipse blackout
             fillRect(sb, ox, oy, ow, oh, rgba(6, 1, 4, 228));
         } else if (hud.impactFrame >= 6) {
-            // Frame 2: Stark inverted anime white-gold shock flash
             fillRect(sb, ox, oy, ow, oh, rgba(255, 246, 226, 226));
         } else {
-            // Frame 3: Pitch crimson-black void heartbeat right before detonation!
             fillRect(sb, ox, oy, ow, oh, rgba(12, 1, 5, 240));
         }
     }
@@ -536,7 +535,7 @@ function drawExplosionSubtitles() {
     textQueue.length = 0;
     beginIdentityBatch(sb);
 
-    // 1. Feathered Anime Chant Subtitle Ribbon (dead-center in open sky clear of hotbar, minimap & hearts!)
+    // 1. Silky-Smooth Tapered Anime Chant Subtitle Ribbon (zero stripes, zero seams, centered cleanly below hotbar!)
     if (hud.chantActive && hud.chantText && hud.shoutTicks <= 0) {
         const fade = Math.max(0, Math.min(1, hud.lineFade));
         const ease = 1 - Math.pow(1 - fade, 3);
@@ -550,56 +549,41 @@ function drawExplosionSubtitles() {
             const lw = measureStr(lines[i]).x * textScale;
             if (lw > maxLineW) maxLineW = lw;
         }
-        const ribW = Math.min(sw * 0.56, Math.max(250 * ui, maxLineW + 76 * ui));
-        const lineStep = Math.round(23 * ui);
+        // Generous horizontal feather wings so text always sits inside the solid dark center plateau!
+        const ribW = Math.min(sw * 0.62, Math.max(290 * ui, maxLineW + 148 * ui));
+        const lineStep = Math.round(21 * ui);
         const ribH = Math.round(lines.length * lineStep + 22 * ui);
         const cx = sw * 0.5;
-        const by = Math.round(sh * 0.14) + slideY;
+        const by = Math.round(sh * 0.135) + slideY;
 
-        // Soft feathered dark wine-obsidian anime subtitle ribbon
-        drawFeatheredStrip(sb, cx, by, ribW, ribH, 14, 3, 7, 196 * ease, 18);
-        // Inner crimson magic glow wash along center
-        drawFeatheredStrip(sb, cx, by + 2, ribW * 0.84, ribH - 4, 86, 14, 18, 54 * ease, 14);
-        // Fine gold & crimson filigree hairlines
-        const lineH = Math.max(1, Math.round(1.5 * ui));
-        drawFeatheredStrip(sb, cx, by, ribW * 0.94, lineH, 255, 206, 98, 225 * ease, 14);
-        drawFeatheredStrip(sb, cx, by + ribH - lineH, ribW * 0.94, lineH, 255, 92, 46, 215 * ease, 14);
+        drawRibbonPanel(sb, cx, by, ribW, ribH, ease);
 
-        // Sleek luminous channeling progress bar embedded smoothly above bottom filigree
-        const barW = Math.round(ribW * 0.66);
+        // Sleek luminous channeling progress bar nested cleanly inside bottom margin
+        const barW = Math.round(ribW * 0.56);
         const barX = Math.round(cx - barW * 0.5);
-        const barY = by + ribH - Math.round(6 * ui);
+        const barY = by + ribH - Math.round(8 * ui);
         const barH = Math.max(2, Math.round(2.5 * ui));
         const fillW = Math.round(barW * hud.chantProgress);
-        fillRect(sb, barX, barY, barW, barH, rgba(46, 10, 14, 180 * ease));
+        fillRect(sb, barX, barY, barW, barH, rgba(36, 8, 12, 195 * ease));
         if (fillW > 0) {
             fillRect(sb, barX, barY, fillW, barH, rgba(255, Math.round(196 - 108 * hud.chantProgress), 48, 245 * ease));
-            fillRect(sb, barX, barY, fillW, Math.max(1, Math.floor(barH * 0.5)), rgba(255, 245, 196, 210 * ease));
+            fillRect(sb, barX, barY, fillW, Math.max(1, Math.floor(barH * 0.5)), rgba(255, 245, 196, 220 * ease));
         }
 
-        // Additive anamorphic star crest on top hairline & glowing progress spark bead
+        // Subtle glowing spark bead at the live tip of the progress bar
         const flareTex = fxTexture('ExplosionEyeFlare');
-        if (flareTex) {
-            const crestW = Math.round(48 * ui * (0.92 + Math.sin(hud.age * 0.2) * 0.08));
-            const crestH = Math.round(20 * ui);
+        if (flareTex && fillW > 2) {
+            const orbSz = Math.round(16 * ui);
             sb[DRAW_RECT](
                 flareTex,
-                Rectangle.new(Math.round(cx - crestW * 0.5), Math.round(by - crestH * 0.48), crestW, crestH),
-                addCol(255, 185, 78, 0.90 * ease)
+                Rectangle.new(Math.round(barX + fillW - orbSz * 0.5), Math.round(barY + barH * 0.5 - orbSz * 0.5), orbSz, orbSz),
+                addCol(255, 236, 165, 0.90 * ease)
             );
-            if (fillW > 2) {
-                const orbSz = Math.round(18 * ui);
-                sb[DRAW_RECT](
-                    flareTex,
-                    Rectangle.new(Math.round(barX + fillW - orbSz * 0.5), Math.round(barY + barH * 0.5 - orbSz * 0.5), orbSz, orbSz),
-                    addCol(255, 236, 165, 0.92 * ease)
-                );
-            }
         }
 
-        // Queue crisp anime subtitle text (flushed in dedicated Deferred pass on top!)
+        // Queue crisp centered anime subtitle text (flushed in fresh Deferred pass on top!)
         for (let i = 0; i < lines.length; i++) {
-            const ty = by + Math.round(7 * ui) + i * lineStep;
+            const ty = by + Math.round(6 * ui) + i * lineStep;
             queueText(lines[i], cx, ty, rgba(255, 244, 212, 255 * ease), textScale, 'center', rgba(18, 3, 8, 245 * ease));
         }
     }
@@ -636,7 +620,7 @@ function drawExplosionSubtitles() {
     if (hud.collapseQuoteTicks > 0 && hud.boomTicks <= 15) {
         const a = Math.min(1, hud.collapseQuoteTicks / 30);
         const qy = Math.round(sh * 0.60);
-        drawFeatheredStrip(sb, sw * 0.5, qy - Math.round(4 * ui), Math.min(sw * 0.54, 360 * ui), Math.round(28 * ui), 14, 3, 7, 175 * a, 14);
+        drawRibbonPanel(sb, sw * 0.5, qy - Math.round(5 * ui), Math.min(sw * 0.58, 390 * ui), Math.round(30 * ui), a);
         queueText('*thud*  ...Out of mana. Worth it.', sw * 0.5, qy, rgba(255, 224, 182, 255 * a), 0.78 * ui, 'center', rgba(16, 4, 8, 240 * a));
     }
 
@@ -644,7 +628,7 @@ function drawExplosionSubtitles() {
     if (hud.toastTicks > 0 && hud.toastText) {
         const a = Math.min(1, hud.toastTicks / 20);
         const ty = Math.round(sh * 0.56);
-        drawFeatheredStrip(sb, sw * 0.5, ty - Math.round(4 * ui), Math.min(sw * 0.52, 350 * ui), Math.round(26 * ui), 22, 4, 8, 180 * a, 12);
+        drawRibbonPanel(sb, sw * 0.5, ty - Math.round(5 * ui), Math.min(sw * 0.56, 380 * ui), Math.round(28 * ui), a);
         queueText(hud.toastText, sw * 0.5, ty, rgba(255, 152, 128, 255 * a), 0.76 * ui, 'center', rgba(18, 4, 8, 240 * a));
     }
 
