@@ -185,9 +185,12 @@ function drawLightningSegment(x0, y0, x1, y1, colCore, colGlow, width = 3, jitte
     const dx = x1 - x0, dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
     if (dist < 4) return;
-    const segs = Math.max(3, Math.min(11, Math.round(dist / 30)));
+    // Perf: max 6 jagged segments (was 11) + outer glow only on thick bolts -> ~3x fewer draws per bolt
+    const segs = Math.max(3, Math.min(6, Math.round(dist / 45)));
+    const withGlow = width >= 3;
     let px = x0, py = y0;
     const nx = -dy / dist, ny = dx / dist;
+    const th = tex.Height;
     for (let i = 1; i <= segs; i++) {
         const f = i / segs;
         const j = i === segs ? 0 : (Math.random() - 0.5) * jitterScale;
@@ -196,8 +199,8 @@ function drawLightningSegment(x0, y0, x1, y1, colCore, colGlow, width = 3, jitte
         const sdx = qx - px, sdy = qy - py;
         const sl = Math.hypot(sdx, sdy);
         const ang = Math.atan2(sdy, sdx);
-        drawFX(tex, px, py, colGlow, ang, 0, tex.Height * 0.5, sl / tex.Width, (width * 2.8) / tex.Height);
-        drawFX(tex, px, py, colCore, ang, 0, tex.Height * 0.5, sl / tex.Width, width / tex.Height);
+        if (withGlow) drawFX(tex, px, py, colGlow, ang, 0, th * 0.5, sl / tex.Width, (width * 2.8) / th);
+        drawFX(tex, px, py, colCore, ang, 0, th * 0.5, sl / tex.Width, (withGlow ? width : width * 1.5) / th);
         px = qx; py = qy;
     }
 }
@@ -217,25 +220,91 @@ function drawLaunchBeam(x0, y0, x1, y1, alpha = 1, pulse = 1) {
 }
 
 // ---------------- Custom Pooled AAA Particles: Embers, Heavy Black-Hole Abyssal Ribbons & Prismatic Sparkles ----------------
-const MAX_EMBERS = 190;
-const MAX_RIBBONS = 14;
-const MAX_SPARKLES = 72;
+// Perf budget (mobile): every sprite crosses the JS <-> C# bridge several times, so pools are kept small and
+// every particle is drawn with ONE sprite (aura/rim/core layers are pre-baked into the PNGs instead of stacked passes).
+const MAX_EMBERS = 64;   // was 190
+const MAX_RIBBONS = 6;   // was 14
+const MAX_SPARKLES = 28; // was 72
+const RIBBON_SEGS = 11;  // was 28 segments x 3 passes per ribbon
+
+// ---- Per-frame fast draw path: screenPosition / spriteBatch / SpriteEffects read ONCE per PreDraw ----
+const FD = { ready: false, broken: false, sb: null, spX: 0, spY: 0, none: 0 };
+const originCache = new Map();
+const whiteTintCache = [];
+const WHITE_TINT_STEPS = 48;
+
+function beginFastDraw() {
+    FD.ready = false;
+    if (FD.broken) return;
+    try {
+        const sp = Main.screenPosition;
+        FD.spX = sp.X;
+        FD.spY = sp.Y;
+        FD.sb = Main.spriteBatch;
+        FD.none = Effects.SpriteEffects.None;
+        FD.ready = !!FD.sb;
+    } catch (_) { FD.ready = false; }
+}
+
+// Cached origin vector per texture/anchor (avoids a Vector2 allocation per sprite)
+function originFor(key, ox, oy) {
+    let v = originCache.get(key);
+    if (!v) {
+        v = { X: ox, Y: oy, vec: Vector2.new(ox, oy) };
+        originCache.set(key, v);
+    }
+    return v;
+}
+
+function fastDraw(tex, x, y, col, rot, org, sx, sy) {
+    if (FD.ready) {
+        try {
+            FD.sb[DRAW_V](tex, Vector2.new(x - FD.spX, y - FD.spY), null, col, rot, org.vec, Vector2.new(sx, sy), FD.none, 0);
+            return;
+        } catch (_) {
+            FD.ready = false;
+            FD.broken = true;
+        }
+    }
+    drawFX(tex, x, y, col, rot, org.X, org.Y, sx, sy);
+}
+
+// Quantized cached premultiplied white tint (ribbon alpha) -> no Color allocation per ribbon segment
+function whiteTint(alpha) {
+    const q = Math.max(0, Math.min(WHITE_TINT_STEPS, Math.round(alpha * WHITE_TINT_STEPS)));
+    let c = whiteTintCache[q];
+    if (!c) {
+        const v = Math.round((255 * q) / WHITE_TINT_STEPS);
+        c = Color.new(v, v, v, v);
+        whiteTintCache[q] = c;
+    }
+    return c;
+}
 
 function spawnEmber(st, x, y, vx, vy, life, size, kind, r = 255, g = 185, b = 72) {
     if (st.embers.length >= MAX_EMBERS) st.embers.shift();
     st.embers.push({ x, y, px: x, py: y, vx, vy, life, maxLife: life, size, kind, r, g, b });
 }
 
+// Where a ribbon converges RIGHT NOW (spell core for target ribbons, caster's chest for caster ribbons)
+function ribbonGoal(st, toTarget, sec, playerCenter, settling) {
+    if (toTarget) return { X: st.tx, Y: getSpellCoreY(st, sec) };
+    if (settling) return { X: st.settleFootX, Y: st.settleFootY - 24 };
+    return { X: playerCenter.X, Y: playerCenter.Y - 8 };
+}
+
 // Heavy-only continuous black-hole suction ribbon: spawns from nothing in the outer area (fade-in),
 // curves & stretches taut inward all the way into the black hole, thinning progressively toward center!
-function spawnAbyssRibbon(st, toTarget = true, buildFrac = 0) {
-    if (st.abyssRibbons.length >= MAX_RIBBONS) st.abyssRibbons.shift();
+function spawnAbyssRibbon(st, toTarget, buildFrac, sec, playerCenter) {
+    // Never pop a live ribbon to make room (that would make it vanish mid-flight) -> just skip this spawn
+    if (st.abyssRibbons.length >= MAX_RIBBONS) return;
+    const goal = ribbonGoal(st, toTarget, sec, playerCenter, false);
     const baseAngle = Math.random() * Math.PI * 2;
     const swirlDir = Math.random() < 0.5 ? 1 : -1;
     const rOuter = toTarget ? (310 + Math.random() * 175) : (190 + Math.random() * 115);
     const ySquash = toTarget ? (0.62 + Math.random() * 0.18) : (0.66 + Math.random() * 0.16);
     const curveTwist = (0.75 + Math.random() * 0.72) * (0.92 + buildFrac * 0.28);
-    const baseW = (toTarget ? (22 + Math.random() * 10) : (13 + Math.random() * 6)) * (0.88 + buildFrac * 0.24);
+    const baseW = (toTarget ? (24 + Math.random() * 11) : (14 + Math.random() * 6)) * (0.88 + buildFrac * 0.24);
     const dur = (toTarget ? (1.25 + Math.random() * 0.65) : (1.00 + Math.random() * 0.48)) * (1.0 - buildFrac * 0.22);
     st.abyssRibbons.push({
         baseAngle,
@@ -248,34 +317,59 @@ function spawnAbyssRibbon(st, toTarget = true, buildFrac = 0) {
         dur,
         age: 0,
         toTarget,
+        // Each ribbon owns its convergence anchor and glides it smoothly -> never teleports when a new ring
+        // opens or when the Singularity (black hole) appears at S_GATHER.
+        gx: goal.X,
+        gy: goal.Y,
         wavePhase: Math.random() * Math.PI * 2,
         waveAmp: 12 + Math.random() * 12,
     });
 }
 
+function smoothstep01(u) {
+    const t = Math.max(0, Math.min(1, u));
+    return t * t * (3 - 2 * t);
+}
+
+// Spell core height above the locked target. 100% CONTINUOUS (no step jumps when circles 2-5 open):
+//  0.00s..2.85s   : -20 -> -36 (ground seal forming)
+//  2.85s..24.65s  : glides up -36 -> -150 through the lower tiers
+//  24.65s..37.80s : rises into the Zenith Crown (-150 -> -274), exactly where the Singularity is born
+//  37.80s..44.05s : Singularity dives from the Zenith Crown to ground zero (same curve as the orb)
 function getSpellCoreY(st, sec) {
-    if (sec >= S_GATHER && sec < S_DETONATE) {
+    if (sec >= S_GATHER) {
         const dive = Math.min(1, (sec - S_GATHER) / (S_DETONATE - S_GATHER));
         return st.ty - ZENITH_YOFF * (1 - dive * dive);
     }
-    if (sec >= 24.65) return st.ty - 140;
-    if (sec >= 13.35) return st.ty - 108;
-    if (sec >= 9.15)  return st.ty - 52;
-    return st.ty - 20;
+    if (sec < 2.85) return st.ty - 20 - Math.max(0, sec / 2.85) * 16;
+    if (sec < 24.65) return st.ty - (36 + smoothstep01((sec - 2.85) / (24.65 - 2.85)) * 114);
+    return st.ty - (150 + smoothstep01((sec - 24.65) / (S_GATHER - 24.65)) * (ZENITH_YOFF - 150));
 }
 
-// 3-pass seamless black-hole suction ribbon renderer (Pass 1 indigo aura -> Pass 2 cyan rim -> Pass 3 solid pitch-black core on top!)
-function drawAbyssalRibbons(st, sec, playerCenter, settling, settleFade, texRibbon) {
+// Smoothly eased level that ramps (0.5s) to the next value each time a new tier opens (no instant pops)
+function easedLevel(sec, levels, rampSec = 0.5) {
+    let v = levels[0][1];
+    for (let i = 1; i < levels.length; i++) {
+        const [at, next] = levels[i];
+        if (sec <= at) break;
+        v = v + (next - v) * smoothstep01((sec - at) / rampSec);
+    }
+    return v;
+}
+
+// 1-pass seamless black-hole suction ribbon renderer. ExplosionRibbonSeg.png (128x64) has the cobalt-indigo
+// aura, electric cyan rim AND the solid pitch-black core pre-baked (premultiplied) -> 1 draw per segment
+// instead of 3, with identical blended output.
+function drawAbyssalRibbons(st, settling, settleFade, texRibbon) {
     if (!texRibbon || !st.abyssRibbons || st.abyssRibbons.length === 0) return;
-    const SEGS = 28;
-    const targetCoreY = getSpellCoreY(st, sec);
-    const casterX = settling ? st.settleFootX : playerCenter.X;
-    const casterY = settling ? (st.settleFootY - 24) : (playerCenter.Y - 8);
+    const SEGS = RIBBON_SEGS;
     const tw = texRibbon.Width;
     const th = texRibbon.Height;
-    // ExplosionRibbonSeg.png (128x32) has 10% linear end-join feathers -> 0.05/0.90 overlap yields zero stripes at any alpha!
-    const segOrgX = tw * 0.05;
+    // 10% linear end-join feathers -> 0.05/0.90 overlap yields zero stripes at any alpha!
+    const org = originFor('ribbonSeg', tw * 0.05, th * 0.5);
     const segSpan = tw * 0.90;
+    const bandK = 2.10 / th; // texture height covers the full aura band (2.1x the ribbon core width)
+    const settleK = settling ? Math.max(0.10, settleFade) : 1;
 
     for (let i = 0; i < st.abyssRibbons.length; i++) {
         const r = st.abyssRibbons[i];
@@ -285,13 +379,11 @@ function drawAbyssalRibbons(st, sec, playerCenter, settling, settleFade, texRibb
         const tailF = p > 0.30 ? Math.pow((p - 0.30) / 0.70, 1.35) : 0;
         if (headF - tailF < 0.025) continue;
 
-        const lifeEnv = Math.min(1, p / 0.14) * Math.min(1, (1 - p) / 0.14) * (settling ? Math.max(0.10, settleFade) : 1);
+        const lifeEnv = Math.min(1, p / 0.14) * Math.min(1, (1 - p) / 0.14) * settleK;
         if (lifeEnv < 0.02) continue;
 
-        const gx = r.toTarget ? st.tx : casterX;
-        const gy = r.toTarget ? targetCoreY : casterY;
-
-        const pts = [];
+        const gx = r.gx, gy = r.gy;
+        let ax = 0, ay = 0, aAl = 0, aW = 0;
         for (let k = 0; k <= SEGS; k++) {
             const u = k / SEGS;
             const f = tailF + (headF - tailF) * u; // 0 = outer gathering area, 1 = dead center of attack
@@ -311,39 +403,17 @@ function drawAbyssalRibbons(st, sec, playerCenter, settling, settleFade, texRibb
             // Broad flowing ribbon in outer air -> stretches razor-thin straight into the center of the attack!
             const thinToCenter = Math.pow(Math.max(0.04, 1 - f * 0.94), 1.28);
             const width = Math.max(1.1, r.baseW * thinToCenter * (0.45 + 0.55 * Math.min(1, u / 0.22)));
-            pts.push({ x, y, alpha, width });
-        }
 
-        const segs = [];
-        for (let k = 0; k < SEGS; k++) {
-            const a = pts[k], b = pts[k + 1];
-            const dx = b.x - a.x, dy = b.y - a.y;
-            const sl = Math.hypot(dx, dy);
-            if (sl < 0.5) continue;
-            const al = (a.alpha + b.alpha) * 0.5;
-            if (al < 0.012) continue;
-            const w = (a.width + b.width) * 0.5;
-            segs.push({ x: a.x, y: a.y, sl, rot: Math.atan2(dy, dx), al, w });
-        }
-        if (segs.length === 0) continue;
-
-        // Pass 1: Deep abyssal cobalt-indigo outer glow aura along the entire stretching ribbon
-        for (let k = 0; k < segs.length; k++) {
-            const s = segs[k];
-            drawFX(texRibbon, s.x, s.y, glow(28, 68, 245, 0.38 * s.al), s.rot,
-                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 2.10) / th);
-        }
-        // Pass 2: Sharp electric cyan-violet rim edge
-        for (let k = 0; k < segs.length; k++) {
-            const s = segs[k];
-            drawFX(texRibbon, s.x, s.y, glow(95, 195, 255, 0.42 * s.al), s.rot,
-                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 1.32) / th);
-        }
-        // Pass 3: Unbroken satin pitch-black midnight void core ON TOP of aura & rim!
-        for (let k = 0; k < segs.length; k++) {
-            const s = segs[k];
-            drawFX(texRibbon, s.x, s.y, pmTint(6, 2, 14, 0.97 * s.al), s.rot,
-                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 0.95) / th);
+            if (k > 0) {
+                const dx = x - ax, dy = y - ay;
+                const sl = Math.hypot(dx, dy);
+                const al = (aAl + alpha) * 0.5;
+                if (sl >= 0.5 && al >= 0.012) {
+                    const w = (aW + width) * 0.5;
+                    fastDraw(texRibbon, ax, ay, whiteTint(al), Math.atan2(dy, dx), org, sl / segSpan, w * bandK);
+                }
+            }
+            ax = x; ay = y; aAl = alpha; aW = width;
         }
     }
 }
@@ -366,6 +436,7 @@ function spawnRingBurst(st, x, y, r0, r1, durSec, r = 255, g = 148, b = 52) {
 
 function stepAllParticles(st, sec, playerCenter, settling) {
     const imploding = !settling && sec >= S_PULSE_2 && sec < S_DETONATE;
+    const coreY = getSpellCoreY(st, sec);
 
     // 1. Step embers, meteors, rising sparks, inward air streaks & shockwave gale
     const arr = st.embers;
@@ -392,7 +463,7 @@ function stepAllParticles(st, sec, playerCenter, settling) {
         } else if (p.kind === 'air') {
             // Sweeping inward wind/air streams rushing toward spell or caster!
             const gx = p.b > 200 ? st.tx : playerCenter.X;
-            const gy = p.b > 200 ? getSpellCoreY(st, sec) : playerCenter.Y;
+            const gy = p.b > 200 ? coreY : playerCenter.Y;
             const dx = gx - p.x, dy = gy - p.y;
             const d = Math.max(18, Math.hypot(dx, dy));
             p.vx = (p.vx + (dx / d) * 1.15) * 0.95;
@@ -415,16 +486,24 @@ function stepAllParticles(st, sec, playerCenter, settling) {
     // 2. Step Heavy-Only Black-Hole Suction Abyssal Ribbons (accelerating inward suction -> gentle reverse unwind on interrupt!)
     const ribs = st.abyssRibbons;
     const dt = 1 / 60;
-    for (let i = ribs.length - 1; i >= 0; i--) {
-        const r = ribs[i];
-        if (settling) {
-            // Reverse unwind gently outward back into nothing!
-            r.age -= dt * 0.52;
-            if (r.age <= 0) ribs.splice(i, 1);
-        } else {
-            const pullMult = imploding ? 1.85 : (sec >= S_GATHER ? 1.35 : 1.0);
-            r.age += dt * pullMult;
-            if (r.age >= r.dur) ribs.splice(i, 1);
+    if (ribs.length > 0) {
+        const tGoal = ribbonGoal(st, true, sec, playerCenter, settling);
+        const cGoal = ribbonGoal(st, false, sec, playerCenter, settling);
+        for (let i = ribs.length - 1; i >= 0; i--) {
+            const r = ribs[i];
+            // Glide the ribbon's own anchor toward its goal (critically smooth, never a jump/teleport)
+            const goal = r.toTarget ? tGoal : cGoal;
+            r.gx += (goal.X - r.gx) * 0.16;
+            r.gy += (goal.Y - r.gy) * 0.16;
+            if (settling) {
+                // Reverse unwind gently outward back into nothing!
+                r.age -= dt * 0.52;
+                if (r.age <= 0) ribs.splice(i, 1);
+            } else {
+                const pullMult = imploding ? 1.85 : (sec >= S_GATHER ? 1.35 : 1.0);
+                r.age += dt * pullMult;
+                if (r.age >= r.dur) ribs.splice(i, 1);
+            }
         }
     }
 
@@ -1079,22 +1158,22 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
             // ---------------- KAZUNORI OZAWA SEASON 1 + MOVIE GATHERING PARTICLES ----------------
             if (Main.netMode !== 2) {
-                // 1. Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (fade in from nothing & stretch thin into center!)
+                // 1. Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (reduced count, smooth anchor, zero teleport!)
                 if (st.isHeavy && sec >= 0.40) {
-                    const ribEvery = sec >= 24.65 ? 6 : (sec >= 9.15 ? 8 : 11);
+                    const ribEvery = sec >= 24.65 ? 14 : (sec >= 9.15 ? 18 : 22);
                     if (st.ticks % ribEvery === 0) {
                         if (sec >= 2.85) {
-                            spawnAbyssRibbon(st, true, buildFrac);
-                            if (Math.random() < 0.25) spawnAbyssRibbon(st, false, buildFrac);
+                            spawnAbyssRibbon(st, true, buildFrac, sec, c);
+                            if (Math.random() < 0.22) spawnAbyssRibbon(st, false, buildFrac, sec, c);
                         } else {
-                            spawnAbyssRibbon(st, false, buildFrac);
+                            spawnAbyssRibbon(st, false, buildFrac, sec, c);
                         }
                     }
                 }
 
                 // 2. Inward Air / Wind Convergence Speed-Streaks rushing from across the area!
-                if (sec >= 1.2 && st.ticks % (sec >= 24.65 ? 2 : 4) === 0) {
-                    const toTarget = sec >= 2.85 && Math.random() < 0.55;
+                if (sec >= 1.2 && st.ticks % (sec >= 24.65 ? 5 : 8) === 0) {
+                    const toTarget = sec >= 2.85 && Math.random() < 0.58;
                     const gx = toTarget ? st.tx : c.X;
                     const gy = toTarget ? getSpellCoreY(st, sec) : c.Y;
                     const ang = Math.random() * Math.PI * 2;
@@ -1104,8 +1183,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         gy + Math.sin(ang) * dist * 0.60,
                         -Math.cos(ang) * (7.5 + buildFrac * 6.0),
                         -Math.sin(ang) * (4.8 + buildFrac * 3.8),
-                        24 + Math.floor(Math.random() * 14),
-                        1.7 + Math.random() * 1.4,
+                        22 + Math.floor(Math.random() * 12),
+                        1.9 + Math.random() * 1.4,
                         'air',
                         toTarget ? 120 : 145,
                         toTarget ? 228 : 195,
@@ -1114,38 +1193,35 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
 
                 // 3. Kazunori Ozawa Cosmic Prismatic 4-Point Cross-Star Sparkles glittering across the area!
-                if (sec >= 0.35 && st.ticks % (sec >= 19.15 ? 2 : 3) === 0) {
-                    const count = sec >= 24.65 ? 2 : 1;
-                    for (let k = 0; k < count; k++) {
-                        const nearTarget = sec >= 2.85 && Math.random() < 0.62;
-                        const bx = nearTarget ? st.tx : c.X;
-                        const by = nearTarget ? (st.ty - 135) : (c.Y - 12);
-                        const rx = (Math.random() - 0.5) * (nearTarget ? 360 : 210);
-                        const ry = (Math.random() - 0.5) * (nearTarget ? 300 : 150);
-                        spawnPrismSparkle(st, bx + rx, by + ry,
-                            -rx * 0.008 + (Math.random() - 0.5) * 0.8,
-                            -0.45 - Math.random() * 1.1,
-                            0.24 + Math.random() * (0.48 + buildFrac * 0.32),
-                            28 + Math.floor(Math.random() * 28)
-                        );
-                    }
+                if (sec >= 0.35 && st.ticks % (sec >= 19.15 ? 5 : 7) === 0) {
+                    const nearTarget = sec >= 2.85 && Math.random() < 0.62;
+                    const bx = nearTarget ? st.tx : c.X;
+                    const by = nearTarget ? (st.ty - 135) : (c.Y - 12);
+                    const rx = (Math.random() - 0.5) * (nearTarget ? 360 : 210);
+                    const ry = (Math.random() - 0.5) * (nearTarget ? 300 : 150);
+                    spawnPrismSparkle(st, bx + rx, by + ry,
+                        -rx * 0.008 + (Math.random() - 0.5) * 0.8,
+                        -0.45 - Math.random() * 1.1,
+                        0.28 + Math.random() * (0.48 + buildFrac * 0.32),
+                        28 + Math.floor(Math.random() * 24)
+                    );
                 }
 
                 // 4. Caster rising golden-crimson mana helix + ruby crystal intake
-                if (st.ticks % 2 === 0) {
+                if (st.ticks % 5 === 0) {
                     const ang = st.ticks * 0.28 + Math.random() * 0.6;
                     const rad = 16 + Math.random() * 26;
                     spawnEmber(st,
                         player.Center.X + Math.cos(ang) * rad,
                         player.position.Y + player.height - Math.random() * 10,
                         -Math.sin(ang) * 1.4, -1.5 - Math.random() * (1.8 + buildFrac * 2.4),
-                        26 + Math.floor(Math.random() * 18),
-                        1.8 + Math.random() * 1.8,
+                        26 + Math.floor(Math.random() * 16),
+                        2.0 + Math.random() * 1.8,
                         'caster', 255, Math.random() < 0.5 ? 210 : 96, Math.random() < 0.5 ? 92 : 46
                     );
                 }
-                if (st.ticks % 2 === 0) {
-                    const intensity = 1 + Math.floor(buildFrac * 3);
+                if (st.ticks % 5 === 0) {
+                    const intensity = 1 + Math.floor(buildFrac * 2);
                     for (let k = 0; k < intensity; k++) {
                         const a = Math.random() * Math.PI * 2;
                         const dist = 36 + Math.random() * 64;
@@ -1155,8 +1231,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     }
                 }
                 if (sec >= 2.85) {
-                    const nRise = sec >= S_GATHER ? 4 : (1 + Math.floor(buildFrac * 2));
-                    for (let k = 0; k < nRise; k++) {
+                    if (st.ticks % (sec >= S_GATHER ? 2 : 3) === 0) {
                         const a = Math.random() * Math.PI * 2;
                         const r = 24 + Math.random() * 150;
                         spawnEmber(st,
@@ -1164,12 +1239,12 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                             st.ty + Math.sin(a) * r * 0.30,
                             -Math.sin(a) * 1.5,
                             -1.8 - Math.random() * (3.2 + buildFrac * 3.4),
-                            34 + Math.floor(Math.random() * 28),
-                            2.0 + Math.random() * 2.4,
+                            32 + Math.floor(Math.random() * 24),
+                            2.2 + Math.random() * 2.4,
                             'rise', 255, Math.random() < 0.65 ? 180 : 72, Math.random() < 0.45 ? 96 : 28
                         );
                     }
-                    if (st.ticks % 3 === 0) {
+                    if (st.ticks % 6 === 0) {
                         const a = Math.random() * Math.PI * 2;
                         const r = 30 + Math.random() * 145;
                         dust(st.tx + Math.cos(a) * r, st.ty + Math.sin(a) * r * 0.30,
@@ -1177,11 +1252,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                             -Math.cos(a) * 1.6, -2.5 - Math.random() * 4.2, 1.2 + Math.random() * 0.65, true);
                     }
                 }
-                if (st.ticks % 7 === 0) {
+                if (st.ticks % 10 === 0) {
                     sparkle(tipX, tipY, Color.new(255, 92, 62, 0), 0.95 + buildFrac * 1.25, 0, -0.5, 16);
                 }
                 // Crackling crimson-gold lightning between staff ruby & sky array during overdrive!
-                if (sec >= 24.65 && st.ticks % (sec >= S_SHOUT ? 3 : 9) === 0) {
+                if (sec >= 24.65 && st.ticks % (sec >= S_SHOUT ? 5 : 14) === 0) {
                     const targetTier = CIRCLES[Math.floor(Math.random() * CIRCLES.length)];
                     const a = Math.random() * Math.PI * 2;
                     st.bolts.push({
@@ -1240,7 +1315,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             }
 
             if (Main.netMode !== 2) {
-                for (let k = 0; k < 65; k++) {
+                for (let k = 0; k < 34; k++) {
                     const ang = -Math.PI * (0.12 + Math.random() * 0.76);
                     const spd = 7 + Math.random() * 16;
                     spawnEmber(st,
@@ -1249,11 +1324,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         Math.cos(ang) * spd,
                         Math.sin(ang) * spd - 3,
                         55 + Math.floor(Math.random() * 65),
-                        3.2 + Math.random() * 3.6,
+                        3.4 + Math.random() * 3.6,
                         'meteor', 255, Math.random() < 0.5 ? 220 : 108, Math.random() < 0.4 ? 110 : 32
                     );
                 }
-                for (let k = 0; k < 64; k++) {
+                for (let k = 0; k < 28; k++) {
                     const a = Math.random() * Math.PI * 2;
                     const spd = 5 + Math.random() * 18;
                     dust(st.tx + (Math.random() - 0.5) * 48, st.ty + (Math.random() - 0.5) * 24,
@@ -1286,7 +1361,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     } catch (_) { }
 
                     if (Main.netMode !== 2) {
-                        for (let p = 0; p < 12; p++) {
+                        for (let p = 0; p < 6; p++) {
                             const pa = Math.random() * Math.PI * 2;
                             const spd = 4 + Math.random() * 8;
                             dust(nc.X, nc.Y, p % 2 === 0 ? 6 : 259, Math.cos(pa) * spd, Math.sin(pa) * spd, 1.8, true);
@@ -1308,12 +1383,12 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     triggerExplosionHudPulse(0.34, [255, 130, 42]);
                 }
                 if (Main.netMode !== 2) {
-                    for (let k = 0; k < 28; k++) {
+                    for (let k = 0; k < 16; k++) {
                         const ang = -Math.PI * (0.15 + Math.random() * 0.70);
                         const spd = 6 + Math.random() * 13;
                         spawnEmber(st, st.tx + (Math.random() - 0.5) * 90, st.ty - 120 - Math.random() * 160,
                             Math.cos(ang) * spd, Math.sin(ang) * spd, 48 + Math.floor(Math.random() * 48),
-                            3.0 + Math.random() * 2.8, 'meteor', 255, 175, 58);
+                            3.2 + Math.random() * 2.8, 'meteor', 255, 175, 58);
                     }
                 }
             }
@@ -1332,21 +1407,19 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             light(st.tx, st.ty - 420, 2.4 * fade, 0.84 * fade, 0.24 * fade);
 
             if (Main.netMode !== 2) {
-                if (bSec < 4.8 && st.ticks % 2 === 0) {
+                if (bSec < 4.8 && st.ticks % 4 === 0) {
                     const awayDir = c.X >= st.tx ? 1 : -1;
-                    for (let k = 0; k < 2; k++) {
-                        spawnEmber(st,
-                            c.X - awayDir * (140 + Math.random() * 140),
-                            c.Y + (Math.random() - 0.5) * 180,
-                            awayDir * (16 + Math.random() * 14),
-                            (Math.random() - 0.5) * 2.2,
-                            18 + Math.floor(Math.random() * 12),
-                            2.4 + Math.random() * 2.0,
-                            'gale', 255, Math.random() < 0.5 ? 210 : 120, 65
-                        );
-                    }
+                    spawnEmber(st,
+                        c.X - awayDir * (140 + Math.random() * 140),
+                        c.Y + (Math.random() - 0.5) * 180,
+                        awayDir * (16 + Math.random() * 14),
+                        (Math.random() - 0.5) * 2.2,
+                        18 + Math.floor(Math.random() * 12),
+                        2.6 + Math.random() * 2.0,
+                        'gale', 255, Math.random() < 0.5 ? 210 : 120, 65
+                    );
                 }
-                if (bSec > 0.35 && bSec < 9.5 && st.ticks % 8 === 0 && Math.random() < 0.65) {
+                if (bSec > 0.35 && bSec < 9.5 && st.ticks % 12 === 0 && Math.random() < 0.65) {
                     const capCy = st.ty - 220 - Math.min(1, bSec / 3.5) * 170;
                     const x0 = st.tx + (Math.random() - 0.5) * 240;
                     const y0 = capCy + (Math.random() - 0.5) * 80;
@@ -1357,8 +1430,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         life: 5, width: 3.2
                     });
                 }
-                if (bSec < 12.5 && st.ticks % 2 === 0) {
-                    const count = bSec < 6.0 ? 5 : 2;
+                if (bSec < 12.5 && st.ticks % 4 === 0) {
+                    const count = bSec < 6.0 ? 2 : 1;
                     for (let k = 0; k < count; k++) {
                         const rx = st.tx + (Math.random() - 0.5) * (180 + bSec * 28);
                         const ry = st.ty - Math.random() * Math.min(480, 160 + bSec * 55);
@@ -1392,6 +1465,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
         const c = player.MountedCenter;
         const dir = st.tx >= c.X ? 1 : -1;
+        beginFastDraw();
 
         const texOuter3D = fxTexture('ExplosionCircleOuter3D');
         const texInner3D = fxTexture('ExplosionCircleInner3D');
@@ -1579,14 +1653,15 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 drawFX(texPillar, st.tx, st.ty - topH * 0.5, glow(255, 246, 175, (inBeamSlam ? 0.94 : 0.50) * beamProg), 0,
                     texPillar.Width * 0.5, texPillar.Height * 0.5, (beamW * 0.62) / texPillar.Width, topH / texPillar.Height);
 
-                // 3 Interwoven 3D Helical Mana Ribbons spiraling up the targeting spire!
+                // 2 Interwoven 3D Helical Mana Ribbons spiraling up the targeting spire (20 fastDraws vs 96 before!)
                 if (texSmear) {
+                    const helixOrg = originFor('smearLeft', 0, texSmear.Height * 0.5);
                     const helixTop = Math.min(topH, ZENITH_YOFF * (1 - convEase * 0.85));
                     const rBase = (58 + beamProg * 36) * (1 - convEase * 0.75) * (1 + settleU * 0.30);
-                    for (let h = 0; h < 3; h++) {
+                    const steps = 10;
+                    for (let h = 0; h < 2; h++) {
                         let px = 0, py = 0;
-                        const phase = st.ticks * (settling ? -0.05 : 0.12) + h * ((Math.PI * 2) / 3);
-                        const steps = 16;
+                        const phase = st.ticks * (settling ? -0.05 : 0.12) + h * Math.PI;
                         for (let s = 0; s <= steps; s++) {
                             const f = s / steps;
                             const ang = phase + f * Math.PI * 3.2;
@@ -1599,10 +1674,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                                 const sdx = qx - px, sdy = qy - py;
                                 const sl = Math.hypot(sdx, sdy);
                                 if (sl > 1) {
-                                    const rot = Math.atan2(sdy, sdx);
-                                    const al = 0.70 * beamProg * env * depth;
-                                    drawFX(texSmear, px, py, glow(255, 118, 38, al), rot, 0, texSmear.Height * 0.5, sl / texSmear.Width, 6.5 / texSmear.Height);
-                                    drawFX(texSmear, px, py, glow(255, 242, 180, al * 0.85), rot, 0, texSmear.Height * 0.5, sl / texSmear.Width, 2.4 / texSmear.Height);
+                                    const al = 0.78 * beamProg * env * depth;
+                                    fastDraw(texSmear, px, py, glow(255, 168, 68, al), Math.atan2(sdy, sdx), helixOrg, sl / texSmear.Width, 5.2 / texSmear.Height);
                                 }
                             }
                             px = qx; py = qy;
@@ -1631,34 +1704,35 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const secTex  = ci.primary === 'outer' ? texInner3D : texOuter3D;
                 const secPer  = ci.primary === 'outer' ? PERIOD_45 : PERIOD_60;
 
-                drawPlanarGlow(texGlow, st.tx, cy, radius * 1.25, addRGB(255, 58, 18, 0.36 * Math.min(1, bright)), 0.34);
+                if (i === 0) {
+                    drawPlanarGlow(texGlow, st.tx, cy, radius * 1.32, addRGB(255, 62, 18, 0.42 * Math.min(1, bright)), 0.34);
+                }
 
                 if (ci.hasBand && texBand3D) {
-                    drawSheet3D(texBand3D, 4, 6, st.bandAngles[i], PERIOD_45, st.tx, cy, radius * 1.13, addRGB(255, 128, 42, 0.78 * Math.min(1, bright)));
+                    drawSheet3D(texBand3D, 4, 6, st.bandAngles[i], PERIOD_45, st.tx, cy, radius * 1.13, addRGB(255, 128, 42, 0.80 * Math.min(1, bright)));
                 }
                 if (primTex) {
-                    drawSheet3D(primTex, 4, 6, st.circleAngles[i], primPer, st.tx, cy, radius * 1.03, addRGB(255, 76, 26, 0.74 * Math.min(1, bright)));
-                    drawSheet3D(primTex, 4, 6, st.circleAngles[i], primPer, st.tx, cy, radius, addRGB(255, 232, 148, Math.min(1, 0.96 * bright)));
+                    drawSheet3D(primTex, 4, 6, st.circleAngles[i], primPer, st.tx, cy, radius, addRGB(255, 224, 132, Math.min(1, 0.98 * bright)));
                 }
                 if (secTex) {
-                    drawSheet3D(secTex, 4, 6, st.innerAngles[i], secPer, st.tx, cy, radius * 0.74, addRGB(255, 196, 84, 0.80 * Math.min(1, bright)));
+                    drawSheet3D(secTex, 4, 6, st.innerAngles[i], secPer, st.tx, cy, radius * 0.74, addRGB(255, 196, 84, 0.82 * Math.min(1, bright)));
                 }
                 if (flashBoost > 0.08 && primTex) {
                     drawSheet3D(primTex, 4, 6, st.circleAngles[i], primPer, st.tx, cy, radius * (1 + flashBoost * 0.14), addRGB(255, 252, 224, Math.min(1, flashBoost)));
                 }
 
-                if (!settling && i > 0 && sec < S_DETONATE && (st.ticks + i * 3) % (sec >= S_GATHER ? 4 : 9) === 0) {
+                if (!settling && i > 0 && sec < S_DETONATE && (st.ticks + i * 3) % (sec >= S_GATHER ? 6 : 14) === 0) {
                     const prevY = st.ty - CIRCLES[i - 1].yOff * (1 - convEase * 0.94);
                     const ang = Math.random() * Math.PI * 2;
                     const x0 = st.tx + Math.cos(ang) * radius * 0.74;
                     const x1 = st.tx + Math.cos(ang + 0.5) * CIRCLES[i - 1].r * (1 - convEase * 0.7) * 0.74;
-                    drawLightningSegment(x0, cy, x1, prevY, glow(255, 242, 178, 0.92), glow(255, 58, 28, 0.65), 3.0);
+                    drawLightningSegment(x0, cy, x1, prevY, glow(255, 242, 178, 0.92), glow(255, 58, 28, 0.65), 2.8);
                 }
             }
 
-            // Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (fade in from nothing & stretch thin straight into the core!)
+            // Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (1-pass baked sprite; zero teleport!)
             if (st.isHeavy && texRibbon && st.abyssRibbons.length > 0 && sec < S_DETONATE) {
-                drawAbyssalRibbons(st, sec, c, settling, settleFade, texRibbon);
+                drawAbyssalRibbons(st, settling, settleFade, texRibbon);
                 if (sec >= 2.85 && sec < S_GATHER && postFade > 0.01) {
                     const coreY = getSpellCoreY(st, sec);
                     const coreR = (26 + Math.min(1, sec / S_GATHER) * 28) * postFade;
@@ -1923,41 +1997,58 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             drawLightningSegment(bt.x0, bt.y0, bt.x1, bt.y1, glow(255, 246, 192, 0.95 * al), glow(255, 68, 28, 0.70 * al), bt.width, 32);
         }
 
-        // 6. Custom Pooled AAA Embers, Air Convergence Streaks, Meteors & Shockwave Wind Streaks
+        // 6. Custom Pooled AAA Embers, Air Convergence Streaks, Meteors & Shockwave Wind Streaks (1-pass fastDraw!)
         if (st.embers.length > 0) {
+            const smearOrg = texSmear ? originFor('smearEmber', texSmear.Width * 0.85, texSmear.Height * 0.5) : null;
+            const glowOrg = texGlow ? originFor('glowCenter', texGlow.Width * 0.5, texGlow.Height * 0.5) : null;
+            const glowInvW = texGlow ? (2 / texGlow.Width) : 0;
+            const glowInvH = texGlow ? (2 / texGlow.Height) : 0;
+            const settleK = settling ? Math.max(0.2, settleFade) : 1;
             for (let i = 0; i < st.embers.length; i++) {
                 const p = st.embers[i];
                 const u = p.life / p.maxLife;
-                const fade = (u < 0.25 ? (u / 0.25) : Math.min(1, (1 - u) * 5 + 0.4)) * (settling ? Math.max(0.2, settleFade) : 1);
-                const dx = p.x - p.px, dy = p.y - p.py;
-                const spd = Math.hypot(dx, dy);
-                if (texSmear && spd > 1.1) {
-                    const isStreak = p.kind === 'gale' || p.kind === 'air';
-                    const trailLen = Math.min(isStreak ? 82 : 36, spd * (isStreak ? 4.2 : 2.6) + p.size * 2);
-                    const ang = Math.atan2(dy, dx);
-                    drawFX(texSmear, p.x, p.y, glow(p.r, p.g, p.b, (p.kind === 'air' ? 0.62 : 0.85) * fade), ang,
-                        texSmear.Width * 0.85, texSmear.Height * 0.5, trailLen / texSmear.Width, (p.size * 1.25) / texSmear.Height);
+                const fade = (u < 0.25 ? (u / 0.25) : Math.min(1, (1 - u) * 5 + 0.4)) * settleK;
+                const isStreak = p.kind === 'gale' || p.kind === 'air';
+                if (isStreak) {
+                    if (texSmear) {
+                        const dx = p.x - p.px, dy = p.y - p.py;
+                        const spd = Math.hypot(dx, dy);
+                        if (spd > 1.1) {
+                            const trailLen = Math.min(82, spd * 4.2 + p.size * 2);
+                            fastDraw(texSmear, p.x, p.y, glow(p.r, p.g, p.b, (p.kind === 'air' ? 0.65 : 0.88) * fade),
+                                Math.atan2(dy, dx), smearOrg, trailLen / texSmear.Width, (p.size * 1.35) / texSmear.Height);
+                        }
+                    }
+                    continue;
                 }
-                if (texGlow && p.kind !== 'gale' && p.kind !== 'air') {
-                    drawGlow(p.x, p.y, p.size * 3.4, glow(p.r, p.g, p.b, 0.82 * fade));
-                    drawGlow(p.x, p.y, p.size * 1.4, glow(255, 250, 224, 0.92 * fade));
+                if (texSmear && p.kind === 'meteor') {
+                    const dx = p.x - p.px, dy = p.y - p.py;
+                    const spd = Math.hypot(dx, dy);
+                    if (spd > 5.0) {
+                        const trailLen = Math.min(36, spd * 2.5 + p.size * 2);
+                        fastDraw(texSmear, p.x, p.y, glow(p.r, p.g, p.b, 0.82 * fade),
+                            Math.atan2(dy, dx), smearOrg, trailLen / texSmear.Width, (p.size * 1.2) / texSmear.Height);
+                    }
+                }
+                if (texGlow) {
+                    const r = p.size * 3.6;
+                    fastDraw(texGlow, p.x, p.y, glow(p.r, p.g, p.b, 0.90 * fade), 0, glowOrg, r * glowInvW, r * glowInvH);
                 }
             }
         }
 
-        // 7. Kazunori Ozawa Cosmic Prismatic 4-Point Cross-Star Sparkles (glittering over the entire spell & settling softly!)
+        // 7. Kazunori Ozawa Cosmic Prismatic 4-Point Cross-Star Sparkles (1-pass fastDraw; white core is baked in PNG!)
         if (texStar && st.sparkles.length > 0) {
+            const starOrg = originFor('prismStar', texStar.Width * 0.5, texStar.Height * 0.5);
+            const settleK = settling ? Math.max(0.25, settleFade) : 1;
             for (let i = 0; i < st.sparkles.length; i++) {
                 const s = st.sparkles[i];
                 const u = s.life / s.maxLife;
                 const twinkle = 0.62 + 0.38 * Math.sin(st.ticks * 0.38 + s.phase);
-                const fade = Math.sin(u * Math.PI) * twinkle * (settling ? Math.max(0.25, settleFade) : 1);
+                const fade = Math.sin(u * Math.PI) * twinkle * settleK;
                 if (fade < 0.03) continue;
-                const sc = s.size * (0.70 + 0.45 * Math.sin(u * Math.PI));
-                drawFX(texStar, s.x, s.y, addRGB(s.r, s.g, s.b, 0.95 * fade), s.rot,
-                    texStar.Width * 0.5, texStar.Height * 0.5, sc, sc);
-                drawFX(texStar, s.x, s.y, addRGB(255, 255, 255, 0.85 * fade), s.rot,
-                    texStar.Width * 0.5, texStar.Height * 0.5, sc * 0.52, sc * 0.52);
+                const sc = s.size * (0.74 + 0.48 * Math.sin(u * Math.PI));
+                fastDraw(texStar, s.x, s.y, addRGB(s.r, s.g, s.b, 0.98 * fade), s.rot, starOrg, sc, sc);
             }
         }
 
