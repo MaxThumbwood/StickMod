@@ -20,7 +20,7 @@ export class CrimsonArchmageStaff extends ModItem {
         this.Item.noMelee = true;
         this.Item.noUseGraphic = true;
         this.Item.channel = true;
-        this.Item.mana = 200; // Requires 200 mana and drains all remaining mana on detonation
+        this.Item.mana = 0; // Enforced strictly by CanUseItem & CrimsonArchmageStaffProjectile: 150 MP (Wide) / 200 MP (Heavy)
         this.SetWeaponValues(1400, 14, 0);
         this.SetDefaultWeaponStyle(30, false);
         this.Item.useStyle = Terraria.ID.ItemUseStyleID.Shoot;

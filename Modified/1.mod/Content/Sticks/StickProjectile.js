@@ -194,12 +194,12 @@ export function vulnerabilityOf(npc) {
 }
 
 // Damages an NPC directly (used by the sticks and the thrown Lightsaber). Returns damage dealt.
-export function strikeNPC(player, npc, damage, knockback, direction, canCrit = true) {
+export function strikeNPC(player, npc, damage, knockback, direction, canCrit = true, forceCrit = false) {
     const st = stickStats(player);   // Stickwright accessories
     damage = Math.max(1, Math.round(damage * vulnerabilityOf(npc)));
     if (st.pen > 0) damage += Math.round(Math.min(st.pen, Math.max(0, Number(npc.defense) || 0)) * 0.5); // armor penetration
-    let crit = false;
-    if (canCrit) try { crit = Math.random() * 100 < player.GetWeaponCrit(player.HeldItem) + st.crit; } catch (e) { crit = Math.random() * 100 < 4 + st.crit; }
+    let crit = !!forceCrit;
+    if (!crit && canCrit) try { crit = Math.random() * 100 < player.GetWeaponCrit(player.HeldItem) + st.crit; } catch (e) { crit = Math.random() * 100 < 4 + st.crit; }
     let kb = knockback;
     try { kb = player.GetWeaponKnockback(player.HeldItem, knockback); } catch (e) { }
     kb *= 1 + st.kb;

@@ -5,6 +5,9 @@ import { sound, dust, light, buff } from './../../../Sticks/StickKit.js';
 import { drawFX, fxTexture, drawGlow, drawFlare, drawSmear, glow, sparkle, shakeAt } from './../../../Sticks/StickFX.js';
 import {
     CHANT_CUES,
+    EXPLOSION_WIDE_MANA,
+    EXPLOSION_HEAVY_MANA,
+    setActiveExplosionProj,
     beginExplosionCastLock,
     releaseExplosionCastLock,
     clearActiveExplosionProj,
@@ -19,6 +22,7 @@ import {
     triggerExplosionHudImpactFrame,
     triggerExplosionHudBoom,
     triggerExplosionHudPulse,
+    triggerExplosionHudToast,
     clearExplosionHudCast,
 } from './../../../Explosion/ExplosionSystem.js';
 
@@ -31,6 +35,7 @@ const ENTITY_DRAW = 'void EntitySpriteDraw(Texture2D texture, Vector2 position, 
 
 // Exact measured ruby orb center in CrimsonArchmageStaffProjectile.png (96x32, ruby at x=81.5, origin x=16, scale=1.10 -> 72px)
 const TIP_DIST = 72;
+const HEAVY_HOLD_TICKS = 36; // Matches StickProjectile.SpinTicks (~0.60s hold -> Heavy Twirl; shorter release -> Wide!)
 
 // Symmetry periods for pre-baked TRUE-3D perspective rotating sprite sheets (ZERO Matrix, ZERO (0,0) teleport!)
 const PERIOD_60  = Math.PI / 3; // ExplosionCircleOuter3D (6-fold symmetric, 24 frames -> 144 steps / 360 deg!)
@@ -42,8 +47,8 @@ const S_SHOUT      = 35.85; // "Explosion!!" vocal shout onset ("E-ku-su-PU-ROO-
 const S_GATHER     = 37.80; // Crimson-black singularity orb & crimson-rimmed beam slam through all 5 stacked 3D rings
 const S_PULSE_1    = 39.20; // First energy lock-on surge
 const S_PULSE_2    = 41.60; // Violent singularity implosion vacuum pull + S1 Ep2 mint-cyan contraction ring
-const S_SILENCE    = 43.80; // Exact 240ms anime vacuum silence -> S1 Ep10 black + crimson + gold horizontal laser impact frame!
-const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (1300-1500 AoE hit + Spiky Burst + Glossy Crimson Dome -> Pillar -> Mushroom Cloud!)
+const S_SILENCE    = 43.80; // Exact 240ms anime vacuum silence -> Heavy-only 3-frame expanding centered Laser Flash!
+const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (1300-1500 AoE hit [100% Crit on Heavy!] + Spiky Burst + Dome + Pillar + Cap!)
 const S_SURGE_1    = 45.60; // Secondary blast shockwave surge
 const S_SURGE_2    = 50.80; // Deep bass shockwave surge in aftermath
 const S_COLLAPSE   = 54.78; // Exact *THUD* peak -> faithful face-plant collapse + 1-min cooldown!
@@ -125,7 +130,7 @@ function drawPlanarGlow(texGlow, worldX, worldY, radius, col, aspect = 0.34) {
     );
 }
 
-// Premultiplied alpha tint for opaque/translucent premultiplied PNGs (AbyssWisp, Dome, SpikyBurst, Singularity)
+// Premultiplied alpha tint for opaque/translucent premultiplied PNGs (RibbonSeg, Dome, SpikyBurst, Singularity)
 function pmTint(r, g, b, alpha = 1) {
     const a = Math.max(0, Math.min(1, alpha));
     return Color.new(
@@ -211,9 +216,9 @@ function drawLaunchBeam(x0, y0, x1, y1, alpha = 1, pulse = 1) {
     drawFX(tex, x0, y0, glow(255, 250, 212, 0.98 * alpha), ang, 0, tex.Height * 0.5, sx, (10 * pulse) / tex.Height);
 }
 
-// ---------------- Custom Pooled AAA Particles: Embers, S1 Black Abyssal Wisps & Ozawa Prismatic Sparkles ----------------
+// ---------------- Custom Pooled AAA Particles: Embers, Heavy Black-Hole Abyssal Ribbons & Prismatic Sparkles ----------------
 const MAX_EMBERS = 190;
-const MAX_WISPS = 34;
+const MAX_RIBBONS = 14;
 const MAX_SPARKLES = 72;
 
 function spawnEmber(st, x, y, vx, vy, life, size, kind, r = 255, g = 185, b = 72) {
@@ -221,19 +226,126 @@ function spawnEmber(st, x, y, vx, vy, life, size, kind, r = 255, g = 185, b = 72
     st.embers.push({ x, y, px: x, py: y, vx, vy, life, maxLife: life, size, kind, r, g, b });
 }
 
-function spawnAbyssWisp(st, cx, cy, startDist, swirlDir, scale, toTarget = false) {
-    if (st.abyssWisps.length >= MAX_WISPS) st.abyssWisps.shift();
-    const ang = Math.random() * Math.PI * 2;
-    const x = cx + Math.cos(ang) * startDist;
-    const y = cy + Math.sin(ang) * startDist * 0.65;
-    const life = 34 + Math.floor(Math.random() * 24);
-    st.abyssWisps.push({
-        x, y, px: x, py: y,
-        vx: -Math.cos(ang) * 3.8 - Math.sin(ang) * swirlDir * 2.6,
-        vy: -Math.sin(ang) * 2.6 + Math.cos(ang) * swirlDir * 1.8,
-        cx, cy, swirlDir, scale, toTarget,
-        life, maxLife: life,
+// Heavy-only continuous black-hole suction ribbon: spawns from nothing in the outer area (fade-in),
+// curves & stretches taut inward all the way into the black hole, thinning progressively toward center!
+function spawnAbyssRibbon(st, toTarget = true, buildFrac = 0) {
+    if (st.abyssRibbons.length >= MAX_RIBBONS) st.abyssRibbons.shift();
+    const baseAngle = Math.random() * Math.PI * 2;
+    const swirlDir = Math.random() < 0.5 ? 1 : -1;
+    const rOuter = toTarget ? (310 + Math.random() * 175) : (190 + Math.random() * 115);
+    const ySquash = toTarget ? (0.62 + Math.random() * 0.18) : (0.66 + Math.random() * 0.16);
+    const curveTwist = (0.75 + Math.random() * 0.72) * (0.92 + buildFrac * 0.28);
+    const baseW = (toTarget ? (22 + Math.random() * 10) : (13 + Math.random() * 6)) * (0.88 + buildFrac * 0.24);
+    const dur = (toTarget ? (1.25 + Math.random() * 0.65) : (1.00 + Math.random() * 0.48)) * (1.0 - buildFrac * 0.22);
+    st.abyssRibbons.push({
+        baseAngle,
+        swirlDir,
+        rOuter,
+        rInner: 4,
+        ySquash,
+        curveTwist,
+        baseW,
+        dur,
+        age: 0,
+        toTarget,
+        wavePhase: Math.random() * Math.PI * 2,
+        waveAmp: 12 + Math.random() * 12,
     });
+}
+
+function getSpellCoreY(st, sec) {
+    if (sec >= S_GATHER && sec < S_DETONATE) {
+        const dive = Math.min(1, (sec - S_GATHER) / (S_DETONATE - S_GATHER));
+        return st.ty - ZENITH_YOFF * (1 - dive * dive);
+    }
+    if (sec >= 24.65) return st.ty - 140;
+    if (sec >= 13.35) return st.ty - 108;
+    if (sec >= 9.15)  return st.ty - 52;
+    return st.ty - 20;
+}
+
+// 3-pass seamless black-hole suction ribbon renderer (Pass 1 indigo aura -> Pass 2 cyan rim -> Pass 3 solid pitch-black core on top!)
+function drawAbyssalRibbons(st, sec, playerCenter, settling, settleFade, texRibbon) {
+    if (!texRibbon || !st.abyssRibbons || st.abyssRibbons.length === 0) return;
+    const SEGS = 28;
+    const targetCoreY = getSpellCoreY(st, sec);
+    const casterX = settling ? st.settleFootX : playerCenter.X;
+    const casterY = settling ? (st.settleFootY - 24) : (playerCenter.Y - 8);
+    const tw = texRibbon.Width;
+    const th = texRibbon.Height;
+    // ExplosionRibbonSeg.png (128x32) has 10% linear end-join feathers -> 0.05/0.90 overlap yields zero stripes at any alpha!
+    const segOrgX = tw * 0.05;
+    const segSpan = tw * 0.90;
+
+    for (let i = 0; i < st.abyssRibbons.length; i++) {
+        const r = st.abyssRibbons[i];
+        const p = Math.max(0, Math.min(1, r.age / r.dur));
+        // Long black-hole spaghettification: leading tip shoots straight into the core while tail fades in from outer air!
+        const headF = Math.min(1, Math.pow(p / 0.46, 0.78));
+        const tailF = p > 0.30 ? Math.pow((p - 0.30) / 0.70, 1.35) : 0;
+        if (headF - tailF < 0.025) continue;
+
+        const lifeEnv = Math.min(1, p / 0.14) * Math.min(1, (1 - p) / 0.14) * (settling ? Math.max(0.10, settleFade) : 1);
+        if (lifeEnv < 0.02) continue;
+
+        const gx = r.toTarget ? st.tx : casterX;
+        const gy = r.toTarget ? targetCoreY : casterY;
+
+        const pts = [];
+        for (let k = 0; k <= SEGS; k++) {
+            const u = k / SEGS;
+            const f = tailF + (headF - tailF) * u; // 0 = outer gathering area, 1 = dead center of attack
+            const rad = r.rInner + (r.rOuter - r.rInner) * Math.pow(1 - f, 1.25);
+            const ang = r.baseAngle + r.swirlDir * r.curveTwist * Math.pow(f, 1.25);
+            const flutter = Math.sin(f * 5.2 + r.wavePhase) * r.waveAmp * Math.pow(1 - f, 1.50) * Math.sin(u * Math.PI);
+            const cosA = Math.cos(ang), sinA = Math.sin(ang);
+            const x = gx + cosA * rad - sinA * flutter;
+            const y = gy + sinA * rad * r.ySquash + cosA * flutter * 0.55;
+
+            // Fade in smoothly from NOTHING in the outer gathering area (f = 0 -> 0.34), staying bold into the core!
+            const outerFadeIn = Math.pow(Math.min(1, f / 0.34), 1.35);
+            const tailSoft = Math.min(1, u / 0.18);
+            const tipSoft = headF < 0.96 ? Math.min(1, (1 - u) / 0.10) : 1;
+            const alpha = outerFadeIn * tailSoft * tipSoft * lifeEnv;
+
+            // Broad flowing ribbon in outer air -> stretches razor-thin straight into the center of the attack!
+            const thinToCenter = Math.pow(Math.max(0.04, 1 - f * 0.94), 1.28);
+            const width = Math.max(1.1, r.baseW * thinToCenter * (0.45 + 0.55 * Math.min(1, u / 0.22)));
+            pts.push({ x, y, alpha, width });
+        }
+
+        const segs = [];
+        for (let k = 0; k < SEGS; k++) {
+            const a = pts[k], b = pts[k + 1];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const sl = Math.hypot(dx, dy);
+            if (sl < 0.5) continue;
+            const al = (a.alpha + b.alpha) * 0.5;
+            if (al < 0.012) continue;
+            const w = (a.width + b.width) * 0.5;
+            segs.push({ x: a.x, y: a.y, sl, rot: Math.atan2(dy, dx), al, w });
+        }
+        if (segs.length === 0) continue;
+
+        // Pass 1: Deep abyssal cobalt-indigo outer glow aura along the entire stretching ribbon
+        for (let k = 0; k < segs.length; k++) {
+            const s = segs[k];
+            drawFX(texRibbon, s.x, s.y, glow(28, 68, 245, 0.38 * s.al), s.rot,
+                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 2.10) / th);
+        }
+        // Pass 2: Sharp electric cyan-violet rim edge
+        for (let k = 0; k < segs.length; k++) {
+            const s = segs[k];
+            drawFX(texRibbon, s.x, s.y, glow(95, 195, 255, 0.42 * s.al), s.rot,
+                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 1.32) / th);
+        }
+        // Pass 3: Unbroken satin pitch-black midnight void core ON TOP of aura & rim!
+        for (let k = 0; k < segs.length; k++) {
+            const s = segs[k];
+            drawFX(texRibbon, s.x, s.y, pmTint(6, 2, 14, 0.97 * s.al), s.rot,
+                segOrgX, th * 0.5, s.sl / segSpan, (s.w * 0.95) / th);
+        }
+    }
 }
 
 function spawnPrismSparkle(st, x, y, vx, vy, size, life, rgb = null) {
@@ -280,7 +392,7 @@ function stepAllParticles(st, sec, playerCenter, settling) {
         } else if (p.kind === 'air') {
             // Sweeping inward wind/air streams rushing toward spell or caster!
             const gx = p.b > 200 ? st.tx : playerCenter.X;
-            const gy = p.b > 200 ? (st.ty - 125) : playerCenter.Y;
+            const gy = p.b > 200 ? getSpellCoreY(st, sec) : playerCenter.Y;
             const dx = gx - p.x, dy = gy - p.y;
             const d = Math.max(18, Math.hypot(dx, dy));
             p.vx = (p.vx + (dx / d) * 1.15) * 0.95;
@@ -300,33 +412,20 @@ function stepAllParticles(st, sec, playerCenter, settling) {
         p.y += p.vy;
     }
 
-    // 2. Step Season 1 Black / Midnight-Indigo Abyssal Energy Tendrils (inward spiral -> gentle reverse outward settle!)
-    const wisps = st.abyssWisps;
-    for (let i = wisps.length - 1; i >= 0; i--) {
-        const w = wisps[i];
-        w.px = w.x;
-        w.py = w.y;
-        w.life--;
-        if (w.life <= 0) { wisps.splice(i, 1); continue; }
-        const gx = w.toTarget ? st.tx : playerCenter.X;
-        const gy = w.toTarget ? (st.ty - 130) : (playerCenter.Y - 6);
-        const dx = gx - w.x, dy = gy - w.y;
-        const d = Math.max(14, Math.hypot(dx, dy));
+    // 2. Step Heavy-Only Black-Hole Suction Abyssal Ribbons (accelerating inward suction -> gentle reverse unwind on interrupt!)
+    const ribs = st.abyssRibbons;
+    const dt = 1 / 60;
+    for (let i = ribs.length - 1; i >= 0; i--) {
+        const r = ribs[i];
         if (settling) {
-            // Reverse swirl gently outward and slow to a graceful halt!
-            const nx = -dx / d, ny = -dy / d;
-            w.vx = (w.vx + nx * 0.14 - ny * w.swirlDir * 0.16) * 0.92;
-            w.vy = (w.vy + ny * 0.14 + nx * w.swirlDir * 0.12 - 0.04) * 0.92;
+            // Reverse unwind gently outward back into nothing!
+            r.age -= dt * 0.52;
+            if (r.age <= 0) ribs.splice(i, 1);
         } else {
-            const pull = imploding ? 1.85 : 0.95;
-            const tang = imploding ? 0.35 : 0.58;
-            const rx = dx / d, ry = dy / d;
-            w.vx = (w.vx + rx * pull - ry * w.swirlDir * tang) * 0.93;
-            w.vy = (w.vy + ry * pull + rx * w.swirlDir * tang * 0.72) * 0.93;
-            if (d < 20) { wisps.splice(i, 1); continue; }
+            const pullMult = imploding ? 1.85 : (sec >= S_GATHER ? 1.35 : 1.0);
+            r.age += dt * pullMult;
+            if (r.age >= r.dur) ribs.splice(i, 1);
         }
-        w.x += w.vx;
-        w.y += w.vy;
     }
 
     // 3. Step Kazunori Ozawa Prismatic 4-Point Cross-Star Sparkles
@@ -379,6 +478,63 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         if (proj) castStates.delete(proj.whoAmI);
     }
 
+    commitCast(proj, player, st, requestedMode) {
+        const curMana = Number(player.statMana) || 0;
+        if (curMana < EXPLOSION_WIDE_MANA) {
+            if (proj.owner === Main.myPlayer) {
+                triggerExplosionHudToast(`Not enough mana! Need ${EXPLOSION_WIDE_MANA} MP (${EXPLOSION_HEAVY_MANA} for Heavy)`, 75);
+            }
+            proj.Kill();
+            return false;
+        }
+
+        let finalMode = requestedMode === 'heavy' ? 'heavy' : 'wide';
+        let downgraded = false;
+        if (finalMode === 'heavy' && curMana < EXPLOSION_HEAVY_MANA) {
+            finalMode = 'wide';
+            downgraded = true;
+        }
+
+        const cost = finalMode === 'heavy' ? EXPLOSION_HEAVY_MANA : EXPLOSION_WIDE_MANA;
+        try {
+            player.statMana = Math.max(0, curMana - cost);
+            player.manaRegenDelay = Math.max(Number(player.manaRegenDelay) || 0, 300);
+        } catch (_) { }
+
+        // Lock exact target area right at the moment the cast commits — never moves afterward!
+        const cur = resolveAimPoint(proj, player, 640, st.aimAngle);
+        st.tx = cur.X;
+        st.ty = snapToGroundBelow(cur.X, cur.Y, 220);
+        st.mode = finalMode;
+        st.isHeavy = finalMode === 'heavy';
+        st.phase = 'cast';
+        st.sec = 0;
+        st.twirlHist.length = 0;
+
+        // Lock movement + hotbar immediately on cast start & mute BGM!
+        beginExplosionCastLock(player, proj.whoAmI);
+        if (proj.owner === Main.myPlayer) {
+            st.audioOk = playExplosionAudio();
+            if (!st.audioOk) sound(SoundID.Item29, player.Center.X, player.Center.Y, 0.85, -0.3);
+            if (downgraded) {
+                triggerExplosionHudToast(`Need ${EXPLOSION_HEAVY_MANA} mana for Heavy! Casting Wide (${EXPLOSION_WIDE_MANA} MP)`, 80);
+            } else {
+                triggerExplosionHudToast(
+                    st.isHeavy
+                        ? `HEAVY EXPLOSION! (${EXPLOSION_HEAVY_MANA} MP - 100% Crit)`
+                        : `Wide Explosion (${EXPLOSION_WIDE_MANA} MP)`,
+                    65
+                );
+            }
+        }
+        if (Main.netMode !== 2) {
+            spawnRingBurst(st, player.Center.X, player.position.Y + player.height - 2, 16, st.isHeavy ? 115 : 85, 0.55,
+                255, st.isHeavy ? 56 : 148, st.isHeavy ? 42 : 52);
+        }
+        st.startWallMs = Date.now();
+        return true;
+    }
+
     AI(proj) {
         const player = Main.player[proj.owner];
         if (!player || !player.active || player.dead) {
@@ -398,12 +554,25 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             st = null;
         }
         if (!st) {
+            // Secondary strict mana guard (blocks shooting even if anything bypasses CanUseItem!)
+            if ((Number(player.statMana) || 0) < EXPLOSION_WIDE_MANA) {
+                if (proj.owner === Main.myPlayer) {
+                    triggerExplosionHudToast(`Not enough mana! Need ${EXPLOSION_WIDE_MANA} MP (${EXPLOSION_HEAVY_MANA} for Heavy)`, 75);
+                }
+                proj.Kill();
+                return;
+            }
             const vx = Number(proj.velocity?.X) || 0;
             const vy = Number(proj.velocity?.Y) || 0;
             const initAngle = Math.hypot(vx, vy) > 0.05 ? Math.atan2(vy, vx) : (player.direction >= 0 ? 0 : Math.PI);
             const cur = resolveAimPoint(proj, player, 640, initAngle);
             const groundY = snapToGroundBelow(cur.X, cur.Y, 220);
             st = {
+                phase: 'charge', // 'charge' (< 36 ticks -> Wide 150 MP) -> 'twirl' (hold >= 36 ticks -> Heavy 200 MP) -> 'cast'
+                mode: 'wide',
+                isHeavy: false,
+                holdTicks: 0,
+                twirlTicks: 0,
                 ticks: 0,
                 sec: 0,
                 startWallMs: 0,
@@ -425,7 +594,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 cadencePulse: 0,
                 eyeFlarePulse: 0,
                 bodyLean: 0,
-                staffAngle: player.direction >= 0 ? -0.25 : (Math.PI + 0.25),
+                staffAngle: player.direction >= 0 ? -0.35 : (Math.PI + 0.35),
                 shouted: false,
                 pulse1: false,
                 pulse2: false,
@@ -441,19 +610,14 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 audioOk: false,
                 perimBursts: [],
                 embers: [],
-                abyssWisps: [],
+                abyssRibbons: [],
                 sparkles: [],
                 ringBursts: [],
                 bolts: [],
             };
             castStates.set(proj.whoAmI, st);
-            // Lock movement + hotbar immediately on cast start & mute BGM!
-            beginExplosionCastLock(player, proj.whoAmI);
-            if (proj.owner === Main.myPlayer) {
-                st.audioOk = playExplosionAudio();
-                if (!st.audioOk) sound(SoundID.Item29, player.Center.X, player.Center.Y, 0.85, -0.3);
-            }
-            st.startWallMs = Date.now();
+            proj.timeLeft = 3990;
+            setActiveExplosionProj(proj.owner, proj.whoAmI);
         }
 
         st.lastGameTick = nowGameTick;
@@ -461,6 +625,103 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const c = player.MountedCenter;
         proj.Center = c;
         proj.velocity = Vector2.Zero;
+
+        // ---------------- PRE-CAST CHARGE / TWIRL SELECTOR (Wide 150 MP vs Heavy 200 MP) ----------------
+        if (st.phase === 'charge' || st.phase === 'twirl') {
+            proj.timeLeft = 3990;
+            const aim = resolveAimPoint(proj, player, 640, st.aimAngle);
+            st.tx = aim.X;
+            st.ty = snapToGroundBelow(aim.X, aim.Y, 220);
+            st.aimAngle = Math.atan2(aim.Y - c.Y, aim.X - c.X);
+            const dir = aim.X >= c.X ? 1 : -1;
+            player.ChangeDir(dir);
+            player.itemTime = Math.max(Number(player.itemTime) || 0, 4);
+            player.itemAnimation = Math.max(Number(player.itemAnimation) || 0, 4);
+            player.heldProj = proj.whoAmI;
+
+            if (st.phase === 'charge') {
+                if (player.channel) {
+                    st.holdTicks++;
+                    const pull = Math.min(1, st.holdTicks / HEAVY_HOLD_TICKS);
+                    const localRot = -0.32 - pull * 0.96;
+                    st.staffAngle = dir > 0 ? localRot : (Math.PI - localRot);
+                    proj.rotation = st.staffAngle;
+                    st.bodyLean = -0.14 * pull * dir;
+                    try {
+                        if (!player.mount || !player.mount.Active) {
+                            player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.5);
+                            player.fullRotation = st.bodyLean * (player.gravDir || 1);
+                            player.headRotation = 0;
+                        }
+                        player.itemRotation = Math.atan2(Math.sin(proj.rotation) * dir, Math.cos(proj.rotation) * dir);
+                    } catch (_) { }
+
+                    const tipX = c.X + Math.cos(proj.rotation) * TIP_DIST;
+                    const tipY = c.Y + Math.sin(proj.rotation) * TIP_DIST;
+                    light(tipX, tipY, 0.7 + pull * 0.8, 0.22 + pull * 0.25, 0.14);
+                    if (Main.netMode !== 2 && st.holdTicks % 3 === 0) {
+                        const a = Math.random() * Math.PI * 2;
+                        dust(tipX + Math.cos(a) * 24, tipY + Math.sin(a) * 24,
+                            pull > 0.65 ? 228 : 60, -Math.cos(a) * 2.2, -Math.sin(a) * 2.2, 0.9 + pull * 0.45, true);
+                    }
+
+                    if (st.holdTicks >= HEAVY_HOLD_TICKS) {
+                        if ((Number(player.statMana) || 0) >= EXPLOSION_HEAVY_MANA) {
+                            st.phase = 'twirl';
+                            st.twirlTicks = 0;
+                            st.twirlHist.length = 0;
+                            if (proj.owner === Main.myPlayer) {
+                                sound(SoundID.Item29, c.X, c.Y, 0.85, 0.25);
+                                triggerExplosionHudToast(`HEAVY READY — Release to cast! (${EXPLOSION_HEAVY_MANA} MP)`, 55);
+                            }
+                            if (Main.netMode !== 2) {
+                                for (let k = 0; k < 10; k++) {
+                                    const a = (k / 10) * Math.PI * 2;
+                                    dust(tipX, tipY, k % 2 === 0 ? 60 : 228, Math.cos(a) * 4.2, Math.sin(a) * 4.2, 1.35, true);
+                                }
+                            }
+                        } else {
+                            this.commitCast(proj, player, st, 'heavy'); // cleanly downgrades to Wide + shows 200 MP toast
+                        }
+                    }
+                } else {
+                    this.commitCast(proj, player, st, 'wide');
+                }
+                return;
+            }
+
+            // st.phase === 'twirl': heroic circular twirl signaling Heavy Explosion (200 MP) ready on release!
+            if (player.channel) {
+                st.twirlTicks++;
+                st.staffAngle += dir * 0.34;
+                proj.rotation = st.staffAngle;
+                st.casterSigilAngle += 0.055;
+                st.tipRingAngle -= 0.09;
+                st.bodyLean = Math.sin(st.twirlTicks * 0.22) * 0.10 * dir;
+                try {
+                    if (!player.mount || !player.mount.Active) {
+                        player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.5);
+                        player.fullRotation = st.bodyLean * (player.gravDir || 1);
+                        player.headRotation = 0;
+                    }
+                    player.itemRotation = Math.atan2(Math.sin(proj.rotation) * dir, Math.cos(proj.rotation) * dir);
+                } catch (_) { }
+
+                if (Main.netMode !== 2) {
+                    st.twirlHist.push({ ends: [{ a: proj.rotation, d: TIP_DIST }] });
+                    if (st.twirlHist.length > 10) st.twirlHist.shift();
+                    const tipX = c.X + Math.cos(proj.rotation) * TIP_DIST;
+                    const tipY = c.Y + Math.sin(proj.rotation) * TIP_DIST;
+                    light(tipX, tipY, 1.5, 0.36, 0.52);
+                    if (st.twirlTicks % 2 === 0) {
+                        dust(tipX, tipY, st.twirlTicks % 4 === 0 ? 60 : 27, (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, 1.25, true);
+                    }
+                }
+            } else {
+                this.commitCast(proj, player, st, 'heavy');
+            }
+            return;
+        }
 
         // ---------------- INTERRUPT CHECK -> SMOOTH REVERSE-SPIN & SETTLE SEQUENCE ----------------
         if (!st.settling && !st.detonated && isExplosionInterrupted(proj.owner)) {
@@ -711,7 +972,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const prog = Math.min(1, sec / S_DETONATE);
                 const vig = sec < 24.65 ? (0.08 + prog * 0.28) : (0.36 + Math.min(1, (sec - 24.65) / (S_DETONATE - 24.65)) * 0.56);
                 const skyDark = sec < 2.85 ? (sec / 2.85) * 0.08 : (0.08 + prog * 0.36);
-                setExplosionHudChant(lineText, prog, vig, skyDark);
+                setExplosionHudChant(lineText, prog, vig, skyDark, st.isHeavy);
             }
 
             // Spawn bursts when each of the 5 3D magic circles unfolds!
@@ -818,15 +1079,16 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
             // ---------------- KAZUNORI OZAWA SEASON 1 + MOVIE GATHERING PARTICLES ----------------
             if (Main.netMode !== 2) {
-                // 1. S1 Black / Midnight-Indigo Abyssal Energy Tendrils spiraling INWARD around caster & spell area!
-                const wispEvery = sec >= 24.65 ? 3 : (sec >= 9.15 ? 4 : 6);
-                if (sec >= 0.40 && st.ticks % wispEvery === 0) {
-                    const swirl = Math.random() < 0.5 ? 1 : -1;
-                    // Gather dark abyssal tendrils inward into the caster!
-                    spawnAbyssWisp(st, c.X, c.Y - 8, 150 + Math.random() * 145, swirl, 0.55 + buildFrac * 0.45 + Math.random() * 0.25, false);
-                    // Once circles appear, ALSO pull giant dark abyssal tendrils into the magic array!
-                    if (sec >= 2.85) {
-                        spawnAbyssWisp(st, st.tx, st.ty - 120, 185 + Math.random() * 190, -swirl, 0.72 + buildFrac * 0.55 + Math.random() * 0.30, true);
+                // 1. Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (fade in from nothing & stretch thin into center!)
+                if (st.isHeavy && sec >= 0.40) {
+                    const ribEvery = sec >= 24.65 ? 6 : (sec >= 9.15 ? 8 : 11);
+                    if (st.ticks % ribEvery === 0) {
+                        if (sec >= 2.85) {
+                            spawnAbyssRibbon(st, true, buildFrac);
+                            if (Math.random() < 0.25) spawnAbyssRibbon(st, false, buildFrac);
+                        } else {
+                            spawnAbyssRibbon(st, false, buildFrac);
+                        }
                     }
                 }
 
@@ -834,7 +1096,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 if (sec >= 1.2 && st.ticks % (sec >= 24.65 ? 2 : 4) === 0) {
                     const toTarget = sec >= 2.85 && Math.random() < 0.55;
                     const gx = toTarget ? st.tx : c.X;
-                    const gy = toTarget ? (st.ty - 125) : c.Y;
+                    const gy = toTarget ? getSpellCoreY(st, sec) : c.Y;
                     const ang = Math.random() * Math.PI * 2;
                     const dist = 175 + Math.random() * 185;
                     spawnEmber(st,
@@ -940,11 +1202,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 shakeAt(st.tx, st.ty, 3.8 + gFrac * 8.2, 12, Math.random() * Math.PI * 2, 10, -1);
             }
 
-            // Exact 240ms anime vacuum silence -> S1 Ep10 Black + Crimson + Horizontal Gold Laser Impact Frame (43.80s..44.04s)!
+            // Exact 240ms anime vacuum silence -> Heavy-Only 3-Frame Expanding/Widening Centered Laser Flash (43.80s..44.04s)!
             if (!st.silenced && sec >= S_SILENCE) {
                 st.silenced = true;
-                if (proj.owner === Main.myPlayer) {
-                    triggerExplosionHudImpactFrame(14);
+                if (st.isHeavy && proj.owner === Main.myPlayer) {
+                    triggerExplosionHudImpactFrame(15);
                 }
             }
         }
@@ -1001,7 +1263,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
             }
 
-            // MASSIVE EXPLOSION HIT: Exact 1300 - 1500 damage to every enemy in blast dome & fire pillar!
+            // MASSIVE EXPLOSION HIT: Exact 1300 - 1500 AoE damage (guaranteed 100% CRITICAL STRIKE on Heavy mode!)
             if (proj.owner === Main.myPlayer) {
                 const defMult = Main.masterMode ? 1.0 : (Main.expertMode ? 0.75 : 0.5);
                 for (const idx of hostileNPCs()) {
@@ -1018,7 +1280,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const targetHit = 1340 + Math.floor(Math.random() * 121);
                     const hitDir = dx >= 0 ? 1 : -1;
                     try {
-                        strikeNPC(player, npc, targetHit + defComp, 14, hitDir, false);
+                        strikeNPC(player, npc, targetHit + defComp, 14, hitDir, st.isHeavy, st.isHeavy);
                         buff(npc, 323, 600);
                         buff(npc, 189, 240);
                     } catch (_) { }
@@ -1128,11 +1390,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const player = Main.player[proj.owner];
         if (!player || !player.active) return false;
 
-        const sec = st.sec;
-        const settling = st.settling;
-        const settleU = settling ? Math.min(1, st.settleSec / SETTLE_DUR) : 0;
-        const settleFade = settling ? Math.pow(Math.max(0, 1 - settleU), 1.65) : 1;
-
         const c = player.MountedCenter;
         const dir = st.tx >= c.X ? 1 : -1;
 
@@ -1144,13 +1401,68 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const texDome    = fxTexture('ExplosionDome');
         const texSpiky   = fxTexture('ExplosionSpikyBurst');
         const texSing    = fxTexture('ExplosionSingularity');
-        const texWisp    = fxTexture('ExplosionAbyssWisp');
+        const texRibbon  = fxTexture('ExplosionRibbonSeg');
         const texStar    = fxTexture('ExplosionPrismaticStar');
         const texPillar  = fxTexture('ExplosionPillar');
         const texEye     = fxTexture('ExplosionEyeFlare');
         const texRays    = fxTexture('ExplosionGodRays');
         const texGlow    = fxTexture('Glow');
         const texSmear   = fxTexture('SmearBar');
+
+        // Pre-cast Stick Charge / Heavy Twirl preview (before releasing to lock target & start the Explosion chant!)
+        if (st.phase === 'charge' || st.phase === 'twirl') {
+            const isTwirl = st.phase === 'twirl';
+            const pull = isTwirl ? 1.0 : Math.min(1, st.holdTicks / HEAVY_HOLD_TICKS);
+            if (isTwirl && texBand3D) {
+                const fx = player.Center.X;
+                const fy = player.position.Y + player.height - 1;
+                drawPlanarGlow(texGlow, fx, fy, 46, addRGB(90, 48, 255, 0.42), 0.34);
+                drawSheet3D(texBand3D, 4, 6, st.casterSigilAngle, PERIOD_45, fx, fy, 34, addRGB(255, 118, 62, 0.88));
+            }
+            if (isTwirl && st.twirlHist.length >= 2) {
+                drawSmear(c.X, c.Y, st.twirlHist, [
+                    { color: [68, 52, 235], width: 2.5, k: 0.60 },
+                    { color: [255, 58, 32], width: 1.5, k: 0.58 },
+                    { color: [255, 226, 130], width: 0.65, k: 0.52 },
+                ], 0.06, 48);
+            }
+            try {
+                const tex = Terraria.GameContent.TextureAssets.Projectile[proj.type].Value;
+                if (tex) {
+                    const sp = Main.screenPosition;
+                    const se = dir < 0 ? Effects.SpriteEffects.FlipVertically : Effects.SpriteEffects.None;
+                    Main.spriteBatch[DRAW_V](
+                        tex,
+                        Vector2.new(c.X - sp.X, c.Y - sp.Y),
+                        null,
+                        lightColor,
+                        proj.rotation,
+                        Vector2.new(16, tex.Height * 0.5),
+                        Vector2.new(1.10, 1.10),
+                        se,
+                        0
+                    );
+                }
+            } catch (_) { }
+
+            const tipX = c.X + Math.cos(proj.rotation) * TIP_DIST;
+            const tipY = c.Y + Math.sin(proj.rotation) * TIP_DIST;
+            if (isTwirl) {
+                if (texBand3D) drawSheet3D(texBand3D, 4, 6, st.tipRingAngle, PERIOD_45, tipX, tipY, 22, addRGB(145, 110, 255, 0.88));
+                drawGlow(tipX, tipY, 36, glow(255, 42, 62, 0.88));
+                drawGlow(tipX, tipY, 18, glow(255, 238, 165, 0.96));
+                drawFlare(tipX, tipY, 1.15, glow(255, 198, 110, 0.95), st.ticks * 0.14);
+            } else {
+                drawGlow(tipX, tipY, 14 + pull * 18, glow(255, 68, 34, 0.45 + pull * 0.40));
+                drawFlare(tipX, tipY, 0.35 + pull * 0.55, glow(255, 215, 110, 0.65 + pull * 0.30), st.ticks * 0.08);
+            }
+            return false;
+        }
+
+        const sec = st.sec;
+        const settling = st.settling;
+        const settleU = settling ? Math.min(1, st.settleSec / SETTLE_DUR) : 0;
+        const settleFade = settling ? Math.pow(Math.max(0, 1 - settleU), 1.65) : 1;
 
         // 0. Personal TRUE-3D Horizontal Caster Sigil (rotates smoothly in reverse & fades on interrupt!)
         if ((sec < S_DETONATE + 2.2 || settling) && texBand3D) {
@@ -1244,23 +1556,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     drawLightningSegment(tipX, tipY, st.tx + (Math.random() - 0.5) * 60, zy + (Math.random() - 0.5) * 20,
                         glow(255, 224, 128, 0.82 * beamFade), glow(255, 42, 32, 0.55 * beamFade), 2.5, 40);
                 }
-            }
-        }
-
-        // 1B. SEASON 1 BLACK / MIDNIGHT-INDIGO ABYSSAL ENERGY TENDRILS GATHERING INWARD (drawn with premultiplied alpha!)
-        if (texWisp && st.abyssWisps.length > 0) {
-            for (let i = 0; i < st.abyssWisps.length; i++) {
-                const w = st.abyssWisps[i];
-                const u = w.life / w.maxLife;
-                const env = Math.sin(u * Math.PI);
-                const al = Math.min(1, env * 1.15) * (settling ? Math.max(0.15, settleFade) : 0.92);
-                if (al < 0.03) continue;
-                const ang = Math.atan2(w.y - w.py, w.x - w.px);
-                const spd = Math.hypot(w.x - w.px, w.y - w.py);
-                const lenScale = Math.max(0.45, Math.min(1.65, (spd * 0.08 + 0.55) * w.scale));
-                const thickScale = (0.42 + env * 0.46) * w.scale;
-                drawFX(texWisp, w.x, w.y, pmTint(255, 255, 255, al), ang,
-                    texWisp.Width * 0.5, texWisp.Height * 0.5, lenScale, thickScale);
             }
         }
 
@@ -1358,6 +1653,17 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const x0 = st.tx + Math.cos(ang) * radius * 0.74;
                     const x1 = st.tx + Math.cos(ang + 0.5) * CIRCLES[i - 1].r * (1 - convEase * 0.7) * 0.74;
                     drawLightningSegment(x0, cy, x1, prevY, glow(255, 242, 178, 0.92), glow(255, 58, 28, 0.65), 3.0);
+                }
+            }
+
+            // Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (fade in from nothing & stretch thin straight into the core!)
+            if (st.isHeavy && texRibbon && st.abyssRibbons.length > 0 && sec < S_DETONATE) {
+                drawAbyssalRibbons(st, sec, c, settling, settleFade, texRibbon);
+                if (sec >= 2.85 && sec < S_GATHER && postFade > 0.01) {
+                    const coreY = getSpellCoreY(st, sec);
+                    const coreR = (26 + Math.min(1, sec / S_GATHER) * 28) * postFade;
+                    drawGlow(st.tx, coreY, coreR * 1.45, glow(42, 78, 255, 0.55 * postFade));
+                    drawGlow(st.tx, coreY, coreR * 0.65, glow(180, 232, 255, 0.72 * postFade));
                 }
             }
 
