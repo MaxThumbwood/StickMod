@@ -23,6 +23,8 @@ const SUBTITLE_LAYER_NAME = 'StickMod: Explosion Subtitles';
 
 export const EXPLOSION_COOLDOWN_TICKS = 3600; // 1 full minute (60s at 60 FPS)
 export const EXPLOSION_COLLAPSE_TICKS = 270;  // 4.5s dramatic face-plant collapse
+export const EXPLOSION_WIDE_MANA = 150;       // Wide Swing Explosion cost
+export const EXPLOSION_HEAVY_MANA = 200;      // Heavy Charged Explosion cost (100% crit + Abyssal Ribbons + Laser Flash)
 
 // Exact official English S1E2 chant synced to measured vocal boundaries in Audio/Weapons/ExplosionVoice.mp3 (58.75s)
 export const CHANT_CUES = [
@@ -176,7 +178,14 @@ export function getExplosionCooldownSeconds(player) {
 export function canCastExplosion(player) {
     if (!player || player.dead || !player.active) return false;
     if (hasActiveExplosion(player.whoAmI)) return false;
-    return getExplosionCooldownSeconds(player) <= 0;
+    if (getExplosionCooldownSeconds(player) > 0) return false;
+    if ((Number(player.statMana) || 0) < EXPLOSION_WIDE_MANA) return false;
+    return true;
+}
+
+export function triggerExplosionHudToast(text, ticks = 75) {
+    hud.toastText = String(text || '');
+    hud.toastTicks = ticks;
 }
 
 export function notifyCooldownIfNeeded(player) {
@@ -189,6 +198,9 @@ export function notifyCooldownIfNeeded(player) {
     if (sec > 0) {
         hud.toastText = `Exhausted... Explosion ready in ${sec}s`;
         hud.toastTicks = 70;
+    } else if (!hasActiveExplosion(player.whoAmI) && (Number(player.statMana) || 0) < EXPLOSION_WIDE_MANA) {
+        hud.toastText = `Not enough mana! Need ${EXPLOSION_WIDE_MANA} MP (${EXPLOSION_HEAVY_MANA} for Heavy)`;
+        hud.toastTicks = 75;
     }
 }
 
@@ -357,9 +369,10 @@ const hud = {
     lineFade: 0,        // 0..1 smooth fade-in / glide-up when a new chant line appears
     chantProgress: 0,   // 0..1 during chant + gathering
     chantActive: false,
+    heavyMode: false,   // true during Heavy (200 MP) cast -> stronger crimson red screen vignette!
     shoutTicks: 0,      // ticks remaining for vocal "Explosion!!" callout (35.85s..37.85s)
     boomTicks: 0,       // ticks remaining for detonation "EXPLOSION!!" impact banner (44.05s+)
-    skyDarken: 0,       // 0..0.44 cinematic crimson-violet twilight sky darkening during chant
+    skyDarken: 0,       // 0..0.50 cinematic crimson-violet twilight sky darkening during chant
     vignetteAlpha: 0,
     flashAlpha: 0,
     flashRgb: [255, 240, 185],
@@ -370,8 +383,9 @@ const hud = {
     age: 0,
 };
 
-export function setExplosionHudChant(text, progress, vignette, skyDark = -1) {
+export function setExplosionHudChant(text, progress, vignette, skyDark = -1, isHeavy = false) {
     hud.chantActive = true;
+    hud.heavyMode = !!isHeavy;
     if (text !== hud.lastChantText) {
         hud.lastChantText = text;
         if (text) hud.lineFade = 0;
@@ -379,8 +393,9 @@ export function setExplosionHudChant(text, progress, vignette, skyDark = -1) {
     hud.chantText = text;
     hud.chantProgress = Math.max(0, Math.min(1, progress));
     hud.vignetteAlpha = Math.max(hud.vignetteAlpha, vignette);
-    const targetSky = skyDark >= 0 ? skyDark : (hud.chantProgress * 0.42);
-    hud.skyDarken = Math.max(hud.skyDarken, Math.min(0.46, targetSky));
+    const maxSky = hud.heavyMode ? 0.50 : 0.44;
+    const targetSky = skyDark >= 0 ? skyDark : (hud.chantProgress * (hud.heavyMode ? 0.48 : 0.40));
+    hud.skyDarken = Math.max(hud.skyDarken, Math.min(maxSky, targetSky));
 }
 
 export function triggerExplosionHudShout() {
@@ -389,7 +404,7 @@ export function triggerExplosionHudShout() {
     hud.flashRgb = [255, 118, 48];
 }
 
-export function triggerExplosionHudImpactFrame(frames = 14) {
+export function triggerExplosionHudImpactFrame(frames = 15) {
     hud.impactFrame = Math.max(hud.impactFrame, frames);
 }
 
@@ -402,8 +417,8 @@ export function triggerExplosionHudBoom() {
     hud.boomTicks = 130;
     hud.flashAlpha = 0.96;
     hud.flashRgb = [255, 248, 210];
-    hud.vignetteAlpha = 0.85;
-    hud.skyDarken = 0.36;
+    hud.vignetteAlpha = hud.heavyMode ? 0.95 : 0.84;
+    hud.skyDarken = hud.heavyMode ? 0.42 : 0.34;
 }
 
 export function triggerExplosionHudPulse(alpha = 0.32, rgb = [255, 165, 58]) {
@@ -413,6 +428,7 @@ export function triggerExplosionHudPulse(alpha = 0.32, rgb = [255, 165, 58]) {
 
 export function clearExplosionHudCast() {
     hud.chantActive = false;
+    hud.heavyMode = false;
     hud.chantText = '';
     hud.lastChantText = '';
     hud.lineFade = 0;
@@ -537,10 +553,11 @@ function tickHud() {
     if (!hud.chantActive) {
         hud.vignetteAlpha = Math.max(0, hud.vignetteAlpha - 0.012);
         hud.skyDarken = Math.max(0, hud.skyDarken - 0.005);
+        if (hud.vignetteAlpha <= 0.01 && hud.boomTicks <= 0) hud.heavyMode = false;
     }
 }
 
-// Layer 1 (index 0, BEHIND hotbar/hearts/touch buttons): Edge-to-edge full-screen crimson twilight, vignette & sakuga impact frames!
+// Layer 1 (index 0, BEHIND hotbar/hearts/touch buttons): Edge-to-edge full-screen crimson twilight, vignette & 3-stage Laser Flash!
 function drawExplosionAtmosphere() {
     if (Main.gameMenu) return;
     const any = hud.skyDarken > 0.005 || hud.vignetteAlpha > 0.01 || hud.flashAlpha > 0.01 || hud.impactFrame > 0;
@@ -555,52 +572,73 @@ function drawExplosionAtmosphere() {
 
     // 1. Cinematic KonoSuba Crimson-Violet Twilight Sky Darkening during chant!
     if (hud.skyDarken > 0.005) {
-        fillRect(sb, ox, oy, ow, oh, rgba(20, 4, 14, Math.min(0.46, hud.skyDarken) * 235));
+        const skyR = hud.heavyMode ? 32 : 20;
+        fillRect(sb, ox, oy, ow, oh, rgba(skyR, 4, 14, Math.min(0.50, hud.skyDarken) * 235));
     }
 
-    // 2. Symmetrical Edge-to-Edge Radial Crimson-Obsidian Vignette centered cleanly on [0..sw, 0..sh]
+    // 2. Symmetrical Edge-to-Edge Radial Crimson-Obsidian Vignette (stronger & deeper crimson red on Heavy!)
     if (hud.vignetteAlpha > 0.01) {
         const vig = fxTexture('ExplosionVignette');
         if (vig) {
             const pulse = 0.90 + Math.sin(hud.age * 0.18) * 0.10;
-            const va = Math.min(0.95, hud.vignetteAlpha * pulse);
+            const heavyMult = hud.heavyMode ? 1.24 : 1.0;
+            const va = Math.min(1.0, hud.vignetteAlpha * heavyMult * pulse);
             const vx = -24, vy = -24, vw = sw + 48, vh = sh + 48;
-            sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), rgba(255, 255, 255, va * 230));
-            if (hud.vignetteAlpha > 0.28) {
-                const bloom = Math.min(0.42, (hud.vignetteAlpha - 0.28) * 0.68) * pulse;
-                sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), addCol(255, 72, 24, bloom));
+            sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), rgba(255, 255, 255, va * (hud.heavyMode ? 245 : 225)));
+            if (hud.vignetteAlpha > (hud.heavyMode ? 0.14 : 0.28)) {
+                const baseThresh = hud.heavyMode ? 0.14 : 0.28;
+                const bloom = Math.min(hud.heavyMode ? 0.72 : 0.40, (hud.vignetteAlpha - baseThresh) * (hud.heavyMode ? 0.96 : 0.65)) * pulse;
+                sb[DRAW_RECT](vig, Rectangle.new(vx, vy, vw, vh), addCol(255, hud.heavyMode ? 36 : 72, hud.heavyMode ? 18 : 24, bloom));
             }
         }
     }
 
-    // 3. Pre-Detonation 240ms Kazunori Ozawa S1 Ep10 Signature Impact Frames (black void + crimson bloom + horizontal gold laser!)
+    // 3. Heavy-Only Pre-Detonation 3-Frame Expanding/Widening Centered Laser Flash (background stays slightly visible!)
     if (hud.impactFrame > 0) {
-        if (hud.impactFrame >= 6 && hud.impactFrame <= 9) {
-            // Blinding stark anime white-ivory inversion shock frame
-            fillRect(sb, ox, oy, ow, oh, rgba(255, 248, 228, 236));
-        } else {
-            // Iconic S1 Ep10 pure pitch-black void + deep crimson center bloom + razor-sharp full-screen gold horizontal flash!
-            fillRect(sb, ox, oy, ow, oh, rgba(4, 0, 2, 242));
-            const flare = fxTexture('ExplosionEyeFlare');
-            const glowTex = fxTexture('Glow');
-            const cy = Math.round(sh * 0.5);
-            const cx = Math.round(sw * 0.5);
-            if (glowTex) {
-                const br = Math.round(Math.min(sw, sh) * 0.68);
-                sb[DRAW_RECT](glowTex, Rectangle.new(cx - br, cy - br, br * 2, br * 2), addCol(235, 16, 12, 0.92));
-            }
-            if (flare) {
-                const fw = Math.round(sw * 1.15);
-                const fh = Math.max(14, Math.round(sh * 0.065));
-                sb[DRAW_RECT](flare, Rectangle.new(Math.round(cx - fw * 0.5), Math.round(cy - fh * 0.5), fw, fh), addCol(255, 195, 58, 0.98));
-                const coreH = Math.max(4, Math.round(sh * 0.018));
-                sb[DRAW_RECT](flare, Rectangle.new(Math.round(cx - fw * 0.45), Math.round(cy - coreH * 0.5), Math.round(fw * 0.90), coreH), addCol(255, 252, 230, 1.0));
-            }
+        // 3 progressive rapidly-growing stages across 15 ticks (~250ms):
+        // Stage 1 (ticks 15..11): ignition hairline | Stage 2 (ticks 10..6): rapid widening | Stage 3 (ticks 5..1): full-screen surge!
+        const stage = hud.impactFrame >= 11 ? 1 : (hud.impactFrame >= 6 ? 2 : 3);
+        const ui = Math.max(0.72, Math.min(1.15, sh / 540));
+
+        // Translucent dark crimson-black backdrop (lowered opacity so background & circles remain slightly noticeable!)
+        const bgAlpha = stage === 1 ? 162 : (stage === 2 ? 178 : 192);
+        fillRect(sb, ox, oy, ow, oh, rgba(5, 0, 2, bgAlpha));
+
+        // Exact geometric dead center of the viewport (Glow & PrismaticStar are 100% centered symmetric textures!)
+        const cx = Math.round(sw * 0.5);
+        const cy = Math.round(sh * 0.5);
+        const glowTex = fxTexture('Glow');
+        const starTex = fxTexture('ExplosionPrismaticStar');
+
+        const minDim = Math.min(sw, sh);
+        const bloomR = Math.round(minDim * (stage === 1 ? 0.34 : (stage === 2 ? 0.60 : 0.92)));
+        const beamW  = Math.round(sw * (stage === 1 ? 0.58 : (stage === 2 ? 0.98 : 1.28)));
+        const outerH = Math.max(10, Math.round((stage === 1 ? 12 : (stage === 2 ? 34 : 78)) * ui));
+        const midH   = Math.max(5,  Math.round((stage === 1 ? 6  : (stage === 2 ? 16 : 42)) * ui));
+        const coreH  = Math.max(2,  Math.round((stage === 1 ? 3  : (stage === 2 ? 7  : 18)) * ui));
+        const starSz = Math.round((stage === 1 ? 70 : (stage === 2 ? 148 : 250)) * ui);
+
+        if (glowTex) {
+            // Deep crimson centered aura bloom
+            sb[DRAW_RECT](glowTex, Rectangle.new(cx - bloomR, cy - bloomR, bloomR * 2, bloomR * 2),
+                addCol(240, 18, 14, stage === 1 ? 0.78 : (stage === 2 ? 0.90 : 0.98)));
+            // Perfectly centered, smoothly tapered horizontal laser beam (gets dramatically wider & thicker across Frames 1 -> 2 -> 3!)
+            sb[DRAW_RECT](glowTex, Rectangle.new(Math.round(cx - beamW * 0.5), Math.round(cy - outerH * 0.5), beamW, outerH),
+                addCol(255, 76, 24, stage === 1 ? 0.82 : (stage === 2 ? 0.92 : 0.98)));
+            sb[DRAW_RECT](glowTex, Rectangle.new(Math.round(cx - beamW * 0.46), Math.round(cy - midH * 0.5), Math.round(beamW * 0.92), midH),
+                addCol(255, 210, 72, 0.96));
+            sb[DRAW_RECT](glowTex, Rectangle.new(Math.round(cx - beamW * 0.40), Math.round(cy - coreH * 0.5), Math.round(beamW * 0.80), coreH),
+                addCol(255, 254, 236, 1.0));
+        }
+        if (starTex) {
+            // Crisp dead-center 4-point ignition starburst growing rapidly across the 3 frames!
+            sb[DRAW_RECT](starTex, Rectangle.new(Math.round(cx - starSz * 0.5), Math.round(cy - starSz * 0.5), starSz, starSz),
+                addCol(255, 248, 200, 0.98));
         }
     }
 
     // 4. Blinding White-Gold -> Fiery Crimson Detonation Screen Flash (edge-to-edge!)
-    if (hud.flashAlpha > 0.01) {
+    if (hud.flashAlpha > 0.01 && hud.impactFrame <= 0) {
         const [fr, fg, fb] = hud.flashRgb;
         fillRect(sb, ox, oy, ow, oh, rgba(fr, fg, fb, Math.min(0.90, hud.flashAlpha) * 235));
     }
