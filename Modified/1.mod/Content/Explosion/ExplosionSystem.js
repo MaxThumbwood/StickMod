@@ -234,6 +234,8 @@ let audioClockActive = false;
 let audioStartWallMs = 0;
 let audioPausedAtMs = 0;
 let audioTotalPausedMs = 0;
+let audioLastHwPollMs = 0;
+const AUDIO_HW_POLL_MS = 500; // MediaPlayer.getCurrentPosition() JNI poll interval
 
 function getNativeMedia() {
     if (nativeMedia) return nativeMedia;
@@ -300,6 +302,7 @@ export function playExplosionAudio() {
         m.call(player, 'start', args([]));
         // Record clock epoch AFTER start() completes so prepare() I/O never puts visuals ahead of audio!
         audioStartWallMs = Date.now();
+        audioLastHwPollMs = audioStartWallMs;
         audioPausedAtMs = 0;
         audioTotalPausedMs = 0;
         audioClockActive = true;
@@ -322,7 +325,9 @@ export function playExplosionAudio() {
 export function getExplosionAudioPosSec() {
     if (!activeAudio || audioPaused || !audioCallInt || !audioPosAvailable) return -1;
     try {
-        const ms = Number(audioCallInt(activeAudio.player, 'getCurrentPosition', activeAudio.args([])));
+        // Reuse ONE empty C# object[] instead of allocating a new array on every poll
+        if (!activeAudio.emptyArgs) activeAudio.emptyArgs = activeAudio.args([]);
+        const ms = Number(audioCallInt(activeAudio.player, 'getCurrentPosition', activeAudio.emptyArgs));
         return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : -1;
     } catch (_) {
         audioPosAvailable = false;
@@ -334,11 +339,16 @@ export function getExplosionElapsedSec() {
     if (!audioClockActive) return -1;
     const now = audioPausedAtMs > 0 ? audioPausedAtMs : Date.now();
     let wallSec = Math.max(0, (now - audioStartWallMs - audioTotalPausedMs) / 1000);
-    // Gentle hardware clock pull when MediaPlayer.getCurrentPosition() is available
-    const hwSec = getExplosionAudioPosSec();
-    if (hwSec >= 0 && Math.abs(hwSec - wallSec) > 0.05 && Math.abs(hwSec - wallSec) < 2.5) {
-        audioStartWallMs += Math.round((wallSec - hwSec) * 250);
-        wallSec = Math.max(0, (now - audioStartWallMs - audioTotalPausedMs) / 1000);
+    // Gentle hardware clock pull when MediaPlayer.getCurrentPosition() is available.
+    // Polled at most every 500ms (JNI round-trips are expensive on Android); wall clock covers the gaps.
+    if (audioPausedAtMs === 0 && (now - audioLastHwPollMs) >= AUDIO_HW_POLL_MS) {
+        audioLastHwPollMs = now;
+        const hwSec = getExplosionAudioPosSec();
+        if (hwSec >= 0 && Math.abs(hwSec - wallSec) > 0.05 && Math.abs(hwSec - wallSec) < 2.5) {
+            // Polls are rare now, so correct half of the drift per poll
+            audioStartWallMs += Math.round((wallSec - hwSec) * 500);
+            wallSec = Math.max(0, (now - audioStartWallMs - audioTotalPausedMs) / 1000);
+        }
     }
     return wallSec;
 }
@@ -786,7 +796,12 @@ function enforceCastLock(player, st, beforeMove) {
             player.moveSpeed = 0;
             player.wingTime = 0;
             player.dashDelay = 5;
-            try { player.RemoveAllGrapplingHooks(); } catch (_) { }
+            // controlHook is forced false every frame, so no new hook can fire: clear existing hooks on the
+            // first locked frame, then only every 30 ticks as a safety net (avoids a C# call every frame).
+            st.hookClearTick = (st.hookClearTick || 0) + 1;
+            if (st.hookClearTick % 30 === 1) {
+                try { player.RemoveAllGrapplingHooks(); } catch (_) { }
+            }
         }
         // Keep vertical gravity/arcane hover smooth while preventing any horizontal running/sliding!
         player.velocity = Vector2.new(0, player.velocity.Y);
