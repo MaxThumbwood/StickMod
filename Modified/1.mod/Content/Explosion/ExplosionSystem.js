@@ -40,13 +40,22 @@ export const CHANT_CUES = [
     { start: 33.35, end: 35.15, text: 'the ultimate attack magic!' },
 ];
 
-// ---------------- Per-Player Cooldown & Collapse State ----------------
-const playerStates = new Map(); // player.whoAmI -> { cooldown, collapse, activeProjId, lastWarnTick }
+// ---------------- Per-Player Cooldown, Cast Lock, Interrupt & Collapse State ----------------
+const playerStates = new Map();
 
 function getPState(pid) {
     let st = playerStates.get(pid);
     if (!st) {
-        st = { cooldown: 0, collapse: 0, activeProjId: -1, lastWarnTick: -999 };
+        st = {
+            cooldown: 0,
+            collapse: 0,
+            activeProjId: -1,
+            lastWarnTick: -999,
+            castLocked: false,
+            lockedSlot: -1,
+            lastLife: -1,
+            interrupted: false,
+        };
         playerStates.set(pid, st);
     }
     return st;
@@ -64,7 +73,28 @@ export function setActiveExplosionProj(pid, projId) {
 
 export function clearActiveExplosionProj(pid, projId) {
     const st = getPState(pid);
-    if (projId === undefined || st.activeProjId === projId) st.activeProjId = -1;
+    if (projId === undefined || st.activeProjId === projId) {
+        st.activeProjId = -1;
+        st.castLocked = false;
+        st.lockedSlot = -1;
+        st.interrupted = false;
+    }
+}
+
+export function beginExplosionCastLock(player, projId) {
+    if (!player) return;
+    const st = getPState(player.whoAmI);
+    st.activeProjId = projId;
+    st.castLocked = true;
+    st.interrupted = false;
+    st.lockedSlot = Math.max(0, Math.min(9, Number(player.selectedItem) || 0));
+    st.lastLife = Number(player.statLife) || 0;
+}
+
+export function releaseExplosionCastLock(pid) {
+    const st = getPState(pid);
+    st.castLocked = false;
+    st.lockedSlot = -1;
 }
 
 export function hasActiveExplosion(pid) {
@@ -73,14 +103,55 @@ export function hasActiveExplosion(pid) {
     const p = Main.projectile[st.activeProjId];
     if (p && p.active) return true;
     st.activeProjId = -1;
+    st.castLocked = false;
+    st.lockedSlot = -1;
+    st.interrupted = false;
     return false;
+}
+
+export function isExplosionCastLocked(pid) {
+    if (!Number.isFinite(pid) || pid < 0) return false;
+    const st = getPState(pid);
+    if (!st.castLocked || st.interrupted) return false;
+    return hasActiveExplosion(pid);
+}
+
+export function isExplosionInterrupted(pid) {
+    const st = getPState(pid);
+    return !!st.interrupted;
+}
+
+export function notifyExplosionPlayerHurt(pid) {
+    const st = getPState(pid);
+    if (!st.castLocked || st.interrupted) return false;
+    if (!hasActiveExplosion(pid)) {
+        st.castLocked = false;
+        st.lockedSlot = -1;
+        return false;
+    }
+    // Immediately release movement & hotbar lock so the player can move, dodge & switch weapons!
+    st.interrupted = true;
+    st.castLocked = false;
+    st.lockedSlot = -1;
+    // Brief 2s recovery grace (no 1-minute exhaustion penalty when interrupted before detonation!)
+    if (st.cooldown < 120) st.cooldown = 120;
+    if (pid === Main.myPlayer) {
+        stopExplosionAudio();
+        clearExplosionHudCast();
+        hud.toastText = 'Cast interrupted! Magic dispersing...';
+        hud.toastTicks = 95;
+    }
+    return true;
 }
 
 export function isExplosionActive() {
     try {
         if (activeAudio !== null) return true;
         const myId = Number(Main.myPlayer);
-        if (Number.isFinite(myId) && myId >= 0 && hasActiveExplosion(myId)) return true;
+        if (Number.isFinite(myId) && myId >= 0) {
+            const st = getPState(myId);
+            if (!st.interrupted && hasActiveExplosion(myId)) return true;
+        }
     } catch (_) { }
     return false;
 }
@@ -502,14 +573,29 @@ function drawExplosionAtmosphere() {
         }
     }
 
-    // 3. Pre-Detonation 240ms Iconic 3-Phase KonoSuba Sakuga B&W / Crimson-Black Impact Frames!
+    // 3. Pre-Detonation 240ms Kazunori Ozawa S1 Ep10 Signature Impact Frames (black void + crimson bloom + horizontal gold laser!)
     if (hud.impactFrame > 0) {
-        if (hud.impactFrame >= 10) {
-            fillRect(sb, ox, oy, ow, oh, rgba(6, 1, 4, 228));
-        } else if (hud.impactFrame >= 6) {
-            fillRect(sb, ox, oy, ow, oh, rgba(255, 246, 226, 226));
+        if (hud.impactFrame >= 6 && hud.impactFrame <= 9) {
+            // Blinding stark anime white-ivory inversion shock frame
+            fillRect(sb, ox, oy, ow, oh, rgba(255, 248, 228, 236));
         } else {
-            fillRect(sb, ox, oy, ow, oh, rgba(12, 1, 5, 240));
+            // Iconic S1 Ep10 pure pitch-black void + deep crimson center bloom + razor-sharp full-screen gold horizontal flash!
+            fillRect(sb, ox, oy, ow, oh, rgba(4, 0, 2, 242));
+            const flare = fxTexture('ExplosionEyeFlare');
+            const glowTex = fxTexture('Glow');
+            const cy = Math.round(sh * 0.5);
+            const cx = Math.round(sw * 0.5);
+            if (glowTex) {
+                const br = Math.round(Math.min(sw, sh) * 0.68);
+                sb[DRAW_RECT](glowTex, Rectangle.new(cx - br, cy - br, br * 2, br * 2), addCol(235, 16, 12, 0.92));
+            }
+            if (flare) {
+                const fw = Math.round(sw * 1.15);
+                const fh = Math.max(14, Math.round(sh * 0.065));
+                sb[DRAW_RECT](flare, Rectangle.new(Math.round(cx - fw * 0.5), Math.round(cy - fh * 0.5), fw, fh), addCol(255, 195, 58, 0.98));
+                const coreH = Math.max(4, Math.round(sh * 0.018));
+                sb[DRAW_RECT](flare, Rectangle.new(Math.round(cx - fw * 0.45), Math.round(cy - coreH * 0.5), Math.round(fw * 0.90), coreH), addCol(255, 252, 230, 1.0));
+            }
         }
     }
 
@@ -635,24 +721,118 @@ function drawExplosionSubtitles() {
     flushTexts(sb);
 }
 
-// ---------------- ModPlayer: Collapse Physics & 1-Minute Cooldown ----------------
+function enforceCastLock(player, st, beforeMove) {
+    try {
+        // Fallback damage detection in case an attack bypasses Player.Hurt
+        const curLife = Number(player.statLife) || 0;
+        if (st.lastLife > 0 && curLife < st.lastLife) {
+            notifyExplosionPlayerHurt(player.whoAmI);
+            st.lastLife = curLife;
+            return;
+        }
+        st.lastLife = curLife;
+
+        // Lock ALL player movement controls, dashes, wings, grapples & mounts until detonation or attacked!
+        player.controlLeft = false;
+        player.controlRight = false;
+        player.controlJump = false;
+        player.controlUp = false;
+        player.controlDown = false;
+        player.controlHook = false;
+        player.controlMount = false;
+        player.releaseJump = false;
+        if (beforeMove) {
+            player.maxRunSpeed = 0;
+            player.accRunSpeed = 0;
+            player.runAcceleration = 0;
+            player.moveSpeed = 0;
+            player.wingTime = 0;
+            player.dashDelay = 5;
+            try { player.RemoveAllGrapplingHooks(); } catch (_) { }
+        }
+        // Keep vertical gravity/arcane hover smooth while preventing any horizontal running/sliding!
+        player.velocity = Vector2.new(0, player.velocity.Y);
+
+        // Lock hotbar slot & keep itemAnimation/itemTime active so Terraria won't process buffered swaps!
+        player.changeItem = -1;
+        player.itemTime = Math.max(Number(player.itemTime) || 0, 4);
+        player.itemAnimation = Math.max(Number(player.itemAnimation) || 0, 4);
+        if (st.lockedSlot >= 0 && Number(player.selectedItem) !== st.lockedSlot) {
+            try {
+                const sis = player.selectedItemState;
+                if (sis) {
+                    sis['void Select(int item)'](st.lockedSlot);
+                    player.selectedItemState = sis;
+                }
+            } catch (_) { }
+        }
+    } catch (_) { }
+}
+
+// ---------------- ModPlayer: Cast Lock, Interrupt, Collapse Physics & 1-Minute Cooldown ----------------
 export class ExplosionPlayer extends ModPlayer {
+    UpdateEquips(player) {
+        if (!player || !player.active) return;
+        const st = getPState(player.whoAmI);
+        if (isExplosionCastLocked(player.whoAmI)) {
+            enforceCastLock(player, st, true);
+        } else if (st.collapse > 0) {
+            // Face-planted Megumin cannot walk or jump until she gets back up!
+            try {
+                player.controlLeft = false;
+                player.controlRight = false;
+                player.controlJump = false;
+                player.controlHook = false;
+                player.maxRunSpeed = 0;
+                player.accRunSpeed = 0;
+                player.moveSpeed = 0;
+                player.wingTime = 0;
+            } catch (_) { }
+        }
+    }
+
+    PreItemCheck(player) {
+        if (!player || !player.active) return true;
+        const st = getPState(player.whoAmI);
+        if (isExplosionCastLocked(player.whoAmI)) {
+            try {
+                player.changeItem = -1;
+                if (st.lockedSlot >= 0 && Number(player.selectedItem) !== st.lockedSlot) {
+                    const sis = player.selectedItemState;
+                    if (sis) {
+                        sis['void Select(int item)'](st.lockedSlot);
+                        player.selectedItemState = sis;
+                    }
+                }
+            } catch (_) { }
+        }
+        return true;
+    }
+
+    CanUseItem(player, item) {
+        if (player && isExplosionCastLocked(player.whoAmI)) return false;
+        return true;
+    }
+
     PostUpdate(player) {
         if (!player || !player.active) return;
         const st = getPState(player.whoAmI);
         if (st.cooldown > 0) st.cooldown--;
 
+        if (isExplosionCastLocked(player.whoAmI)) {
+            enforceCastLock(player, st, false);
+        }
+
         // Faithful Megumin collapse for 4.5s right at the 54.78s audio thud!
         if (st.collapse > 0) {
             st.collapse--;
             try {
-                player.velocity.X *= 0.68;
-                player.maxRunSpeed *= 0.16;
-                player.accRunSpeed *= 0.16;
+                player.velocity = Vector2.new(player.velocity.X * 0.55, player.velocity.Y);
+                player.maxRunSpeed = 0;
+                player.accRunSpeed = 0;
                 player.fullRotationOrigin = Vector2.new(player.width * 0.5, player.height * 0.80);
                 const dir = player.direction >= 0 ? 1 : -1;
                 const elapsed = EXPLOSION_COLLAPSE_TICKS - st.collapse;
-                // Dramatic fast fall + subtle impact bounce at frame 14 + slow recovery rise in last 32 frames!
                 let tip = 1.0;
                 if (elapsed < 14) {
                     const u = elapsed / 14;
@@ -666,7 +846,6 @@ export class ExplosionPlayer extends ModPlayer {
                 player.fullRotation = dir * 1.48 * tip;
                 player.headRotation = 0;
 
-                // Ground impact dust puff right when face hits the dirt!
                 if (Main.netMode !== 2 && elapsed === 14) {
                     for (let k = 0; k < 10; k++) {
                         const d = Terraria.Dust.NewDustPerfect(
@@ -676,7 +855,6 @@ export class ExplosionPlayer extends ModPlayer {
                         if (d) d.noGravity = false;
                     }
                 }
-                // Orbiting dizzy golden stars above head while face-planted
                 if (Main.netMode !== 2 && st.collapse % 8 === 0) {
                     const a = st.collapse * 0.28;
                     const d = Terraria.Dust.NewDustPerfect(
@@ -697,6 +875,9 @@ export class ExplosionPlayer extends ModPlayer {
         const st = getPState(player.whoAmI);
         st.collapse = 0;
         st.activeProjId = -1;
+        st.castLocked = false;
+        st.lockedSlot = -1;
+        st.interrupted = false;
         try { player.fullRotation = 0; player.headRotation = 0; } catch (_) { }
         if (player.whoAmI === Main.myPlayer) {
             stopExplosionAudio();
@@ -725,7 +906,7 @@ export class ExplosionSystem extends ModSystem {
     }
 }
 
-// ---------------- HookHub Dual Interface Layer Installer ----------------
+// ---------------- HookHub Dual Interface Layer + Mobile Hotbar Lock + Hurt Interrupt Installer ----------------
 let hudInstalled = false;
 let atmoLayer = null;
 let subLayer = null;
@@ -751,7 +932,6 @@ function ensureHudLayers() {
         if (!atmoLayer) atmoLayer = makeLayer(ATMO_LAYER_NAME);
         if (!subLayer) subLayer = makeLayer(SUBTITLE_LAYER_NAME);
 
-        // 1. Insert Atmosphere layer at index 0 (behind hotbar, hearts & touch buttons -> zero UI clash!)
         if (atmoLayer) {
             const count = Number(list.Count) || 0;
             let found = false;
@@ -761,7 +941,6 @@ function ensureHudLayers() {
             }
             if (!found) list.Insert(0, atmoLayer);
         }
-        // 2. Insert Subtitles layer cleanly before Mouse Text / Cursor
         if (subLayer) {
             const count = Number(list.Count) || 0;
             let found = false;
@@ -778,9 +957,47 @@ function ensureHudLayers() {
     } catch (_) { }
 }
 
+function installHotbarAndHurtHooks() {
+    // 1. Lock Android/mobile touch hotbar switching, scroll, navigation & keybinds while Explosion is casting!
+    try {
+        const GUIHotbar = NC('', 'GUIHotbar');
+        if (GUIHotbar) {
+            const blockSigs = [
+                'void SetItem(int item)',
+                'void UpdateHotbarNavigation()',
+                'void UpdateHotbarKeybinds()',
+                'void UpdateHotbarScroll()',
+            ];
+            for (let i = 0; i < blockSigs.length; i++) {
+                try {
+                    GUIHotbar[blockSigs[i]].hook((original, ...args) => {
+                        if (isExplosionCastLocked(Number(Main.myPlayer))) return;
+                        return original(...args);
+                    });
+                } catch (_) { }
+            }
+        }
+    } catch (_) { }
+
+    // 2. Detect ANY enemy/projectile/trap attack on the player during cast -> instant unlock & smooth VFX settle!
+    try {
+        const hurtSig = 'double Hurt(PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable)';
+        Terraria.Player[hurtSig].hook((original, self, damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable) => {
+            const dealt = original(self, damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable);
+            try {
+                if (Number(dealt) > 0 && self && isExplosionCastLocked(self.whoAmI)) {
+                    notifyExplosionPlayerHurt(self.whoAmI);
+                }
+            } catch (_) { }
+            return dealt;
+        });
+    } catch (_) { }
+}
+
 export function InitExplosionHUD() {
     if (hudInstalled) return;
     hudInstalled = true;
+    installHotbarAndHurtHooks();
     registerInterfaceLayerDraw(ATMO_LAYER_NAME, () => {
         try { drawExplosionAtmosphere(); } catch (_) { }
         return true;
