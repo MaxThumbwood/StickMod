@@ -1,4 +1,5 @@
 import { EaSwordStickProjectile, GobWeaponProj, EaPlayerSlash, EaPlayerBeam } from './../Content/Projectiles/Stick/Legendary/EaSwordStickProjectile.js';
+import { CrimsonArchmageStaffProjectile } from './../Content/Projectiles/Stick/Legendary/CrimsonArchmageStaffProjectile.js';
 import { HakureiGoheiProjectile, ReimuOfuda, ReimuBarrier, ReimuYinYang, ReimuFantasyOrb } from './../Content/Projectiles/Stick/Legendary/HakureiGoheiProjectile.js';
 import { NamiWeatherBall, NamiThunderCloud, NamiLightning } from './../Content/Projectiles/Bosses/NamiWeather.js';
 import { DumbledoreBolt } from './../Content/Projectiles/Bosses/DumbledoreBolt.js';
@@ -367,4 +368,5 @@ export function RegisterProjectiles() {
     ModProjectile.register(GobWeaponProj);
     ModProjectile.register(EaPlayerSlash);
     ModProjectile.register(EaPlayerBeam);
+    ModProjectile.register(CrimsonArchmageStaffProjectile);
 }
