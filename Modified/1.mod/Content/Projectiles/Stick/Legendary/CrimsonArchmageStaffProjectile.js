@@ -4,15 +4,18 @@ import { hostileNPCs, strikeNPC } from './../../../Sticks/StickProjectile.js';
 import { sound, dust, light, buff } from './../../../Sticks/StickKit.js';
 import { drawFX, fxTexture, drawGlow, drawFlare, glow, sparkle, shake } from './../../../Sticks/StickFX.js';
 import {
-    CHANT_LINES,
+    CHANT_CUES,
     setActiveExplosionProj,
     clearActiveExplosionProj,
     triggerExplosionExhaustion,
     playExplosionAudio,
     stopExplosionAudio,
+    getExplosionAudioPosSec,
     setExplosionHudChant,
+    triggerExplosionHudShout,
     triggerExplosionHudImpactFrame,
     triggerExplosionHudBoom,
+    triggerExplosionHudPulse,
     clearExplosionHudCast,
 } from './../../../Explosion/ExplosionSystem.js';
 
@@ -23,27 +26,30 @@ const { SoundID } = Terraria.ID;
 const DRAW_V = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 sourceRectangle, Color color, float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)';
 const ENTITY_DRAW = 'void EntitySpriteDraw(Texture2D texture, Vector2 position, Rectangle sourceRectangle, Color color, float rotation, Vector2 origin, float scale, SpriteEffects effects, float worthless)';
 
-// Timeline constants (60 FPS, synced to Audio/Weapons/ExplosionSpell.mp3 where BOOM = 4.25s = tick 255!)
-const T_LOCK_AIM   = 210; // 3.50s: target locks in place, all 5 circles complete
-const T_CONVERGE   = 225; // 3.75s: all 5 stacked circles accelerate & plunge into ground zero
-const T_IMPACT_FRM = 250; // 4.17s: high-contrast anime blackout silence right before BOOM
-const T_DETONATE   = 255; // 4.25s: EXPLOSION!!
-const T_COLLAPSE   = 295; // 4.92s: Megumin collapses face-first + 1-minute cooldown begins
-const T_END        = 415; // 6.92s: mushroom cloud & embers dissipate
+// Exact timestamps (seconds) measured directly from ExplosionVoice.mp3 (58.75s):
+const S_SHOUT      = 35.40; // "EXPLOSION!!" vocal callout begins (peak 36.4-37.2s)
+const S_GATHER     = 37.80; // Spell visibly gathers & descends through stacked circles
+const S_PULSE_1    = 39.20; // First energy lock-on surge
+const S_PULSE_2    = 41.60; // Plasma singularity plunges down targeting beam
+const S_SILENCE    = 43.80; // Exact 240ms anime vacuum silence blackout!
+const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (1300-1500 AoE hit + mushroom cloud!)
+const S_SURGE_1    = 45.60; // Secondary blast shockwave surge
+const S_SURGE_2    = 50.80; // Deep bass shockwave surge in aftermath
+const S_COLLAPSE   = 54.78; // Exact *THUD* peak -> faithful face-plant collapse + 1-min cooldown!
+const S_END        = 58.75; // Clip ends smoothly
 
-// 5 KonoSuba stacked magic circles above ground zero
-// { spawnTick, yOff, baseRadius, speed, outer, dir }
+// 5 Iconic KonoSuba stacked magic circles spawned at exact chant milestone cues (seconds)
 const CIRCLES = [
-    { at: 15,  yOff: 6,   r: 148, spd: 0.022, outer: true,  dir: 1  }, // Ground seal
-    { at: 65,  yOff: 138, r: 108, spd: 0.032, outer: false, dir: -1 }, // Lower sky array
-    { at: 115, yOff: 268, r: 138, spd: 0.026, outer: true,  dir: 1  }, // Mid sky array
-    { at: 165, yOff: 392, r: 96,  spd: 0.038, outer: false, dir: -1 }, // Upper sky array
-    { at: 205, yOff: 505, r: 72,  spd: 0.048, outer: true,  dir: 1  }, // Zenith crown seal
+    { at: 2.55,  yOff: 6,   r: 156, spd: 0.020, outer: true,  dir: 1  }, // Circle 1: Ground Seal ("Darkness blacker than black...")
+    { at: 9.01,  yOff: 145, r: 114, spd: 0.028, outer: false, dir: -1 }, // Circle 2: Lower Sky Array ("The time of awakening cometh.")
+    { at: 13.21, yOff: 280, r: 144, spd: 0.024, outer: true,  dir: 1  }, // Circle 3: Mid Sky Array ("Appear now as an intangible distortion!")
+    { at: 19.00, yOff: 408, r: 102, spd: 0.034, outer: false, dir: -1 }, // Circle 4: Upper Sky Array ("I desire for my torrent of power...")
+    { at: 24.49, yOff: 525, r: 78,  spd: 0.044, outer: true,  dir: 1  }, // Circle 5: Zenith Crown Seal ("Return all creation to cinders...")
 ];
 
-const BLAST_RADIUS = 440;
-const PILLAR_HALF_W = 165;
-const PILLAR_H = 720;
+const BLAST_RADIUS = 460;
+const PILLAR_HALF_W = 175;
+const PILLAR_H = 760;
 
 const castStates = new Map(); // proj.whoAmI -> state
 
@@ -87,7 +93,7 @@ function drawLightningSegment(x0, y0, x1, y1, colCore, colGlow, width = 3) {
     const nx = -dy / dist, ny = dx / dist;
     for (let i = 1; i <= segs; i++) {
         const f = i / segs;
-        const j = i === segs ? 0 : (Math.random() - 0.5) * 26;
+        const j = i === segs ? 0 : (Math.random() - 0.5) * 28;
         const qx = x0 + dx * f + nx * j;
         const qy = y0 + dy * f + ny * j;
         const sdx = qx - px, sdy = qy - py;
@@ -114,12 +120,12 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         this.Projectile.penetrate = -1;
         this.Projectile.tileCollide = false;
         this.Projectile.ignoreWater = true;
-        this.Projectile.timeLeft = T_END + 10;
+        this.Projectile.timeLeft = 4000;
         this.Projectile.aiStyle = -1;
     }
 
     CanDamage() {
-        return false; // Detonation applies exact 1300-1500 AoE damage at T_DETONATE
+        return false; // Detonation applies exact 1300-1500 AoE damage at S_DETONATE (44.05s)
     }
 
     AI(proj) {
@@ -137,11 +143,21 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             const cur = resolveAimPoint(proj, player, 640, initAngle);
             const groundY = snapToGroundBelow(cur.X, cur.Y, 220);
             st = {
-                age: 0,
+                ticks: 0,
+                sec: 0,
+                wallSec: 0,
+                lastWallMs: Date.now(),
                 aimAngle: initAngle,
                 tx: cur.X,
                 ty: groundY,
+                circleSpawned: CIRCLES.map(() => false),
+                shouted: false,
+                pulse1: false,
+                pulse2: false,
+                silenced: false,
                 detonated: false,
+                surge1: false,
+                surge2: false,
                 collapsed: false,
                 audioOk: false,
                 perimBursts: [],
@@ -155,146 +171,201 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             }
         }
 
-        const age = st.age++;
-        proj.timeLeft = Math.max(2, T_END - age + 2);
+        st.ticks++;
+        // Advance monotonic clock locked to MediaPlayer hardware audio position (drift-free across 58.75s!)
+        const nowMs = Date.now();
+        const wallDt = Math.max(0, Math.min(0.1, (nowMs - st.lastWallMs) / 1000));
+        st.lastWallMs = nowMs;
+        // Advance wallSec by at least 1/60s per AI tick so headless/fast simulations also advance deterministically
+        st.wallSec += Math.max(wallDt, 1 / 60);
+        const hwSec = (proj.owner === Main.myPlayer && st.audioOk) ? getExplosionAudioPosSec() : -1;
+        if (hwSec >= 0) {
+            // Smoothly follow hardware audio clock while never jumping backward if audio finishes cleanly at end
+            if (hwSec > st.sec || Math.abs(hwSec - st.sec) < 0.25) {
+                st.sec = hwSec;
+                st.wallSec = hwSec;
+            } else {
+                st.sec = st.wallSec;
+            }
+        } else {
+            st.sec = st.wallSec;
+        }
 
-        // Keep projectile anchored at player so Terraria NEVER culls PreDraw while watching the blast!
+        const sec = st.sec;
+        proj.timeLeft = Math.max(2, Math.ceil((S_END - sec) * 60) + 12);
+
+        // Keep projectile anchored on player so Terraria NEVER culls PreDraw while watching the blast!
         const c = player.MountedCenter;
         proj.Center = c;
         proj.velocity = Vector2.Zero;
 
-        // While chanting (before T_LOCK_AIM), player can smoothly steer ground zero with touch/cursor
-        if (age < T_LOCK_AIM) {
+        // Player can steer target smoothly throughout the chant up until "EXPLOSION!!" (35.40s)
+        if (sec < S_SHOUT) {
             const cur = resolveAimPoint(proj, player, 660, st.aimAngle);
             const gy = snapToGroundBelow(cur.X, cur.Y, 180);
-            st.tx += (cur.X - st.tx) * 0.14;
-            st.ty += (gy - st.ty) * 0.14;
+            st.tx += (cur.X - st.tx) * 0.12;
+            st.ty += (gy - st.ty) * 0.12;
         }
 
-        // Face toward target & keep player held in dramatic casting stance until collapse
         const dir = st.tx >= c.X ? 1 : -1;
-        if (age < T_COLLAPSE) {
+        if (sec < S_COLLAPSE) {
             player.ChangeDir(dir);
             player.itemTime = 2;
             player.itemAnimation = 2;
             player.heldProj = proj.whoAmI;
-            // Gentle slow during focused chanting
-            if (age < T_DETONATE) {
-                player.velocity.X *= 0.88;
-            }
+            // Keep player mobile enough to dodge during the 35s chant, braced slightly more during final gather!
+            if (sec < S_SHOUT) player.velocity.X *= 0.94;
+            else if (sec < S_DETONATE) player.velocity.X *= 0.86;
         }
 
-        // Staff angle: raised skyward/forward toward the stacking circles!
+        // Staff held aloft toward the sky circles, trembling as Explosion builds!
         const baseRaise = dir > 0 ? -0.92 : (-Math.PI + 0.92);
-        const tremble = age >= 160 && age < T_DETONATE ? Math.sin(age * 1.4) * 0.045 * ((age - 160) / 95) : Math.sin(age * 0.08) * 0.03;
+        const buildFrac = Math.min(1, sec / S_DETONATE);
+        const tremble = sec >= 24.5 && sec < S_DETONATE
+            ? Math.sin(st.ticks * 1.35) * 0.048 * Math.min(1, (sec - 24.5) / 19.0)
+            : Math.sin(st.ticks * 0.06) * 0.03;
         proj.rotation = baseRaise + tremble;
 
         const tipDist = 54;
         const tipX = c.X + Math.cos(proj.rotation) * tipDist;
         const tipY = c.Y + Math.sin(proj.rotation) * tipDist;
 
-        // Advance magic circle spins (rapidly accelerating during convergence!)
-        const spinMult = age < T_CONVERGE ? (1 + age / 140) : (2.6 + ((age - T_CONVERGE) / 30) * 7.0);
+        // Spin stacked circles faster as chant builds -> wild spin during gathering & convergence!
+        const spinMult = sec < S_GATHER
+            ? (1 + (sec / S_GATHER) * 1.8)
+            : (2.8 + Math.min(1, (sec - S_GATHER) / (S_DETONATE - S_GATHER)) * 8.5);
         for (let i = 0; i < CIRCLES.length; i++) {
             st.circleAngles[i] += CIRCLES[i].spd * CIRCLES[i].dir * spinMult;
         }
 
-        // ---------------- PHASE 1: CHANT & CIRCLE SUMMONING (0..254) ----------------
-        if (age < T_DETONATE) {
-            // Update dramatic chant HUD for local player
+        // ---------------- PHASE 1: FULL CHANT & STACKING MAGIC CIRCLES (0.00s .. 44.04s) ----------------
+        if (sec < S_DETONATE) {
             if (proj.owner === Main.myPlayer) {
-                let lineText = CHANT_LINES[0].text;
-                for (let i = CHANT_LINES.length - 1; i >= 0; i--) {
-                    if (age >= CHANT_LINES[i].at) { lineText = CHANT_LINES[i].text; break; }
+                let lineText = '';
+                for (let i = 0; i < CHANT_CUES.length; i++) {
+                    const q = CHANT_CUES[i];
+                    if (sec >= q.start && sec <= q.end) { lineText = q.text; break; }
                 }
-                const prog = age / T_DETONATE;
-                const vig = age < 140 ? prog * 0.25 : 0.25 + ((age - 140) / 115) * 0.65;
-                setExplosionHudChant(lineText, prog, vig, 28);
+                if (!lineText && sec < 2.55) lineText = '...Channeling Crimson Magic...';
+                const prog = Math.min(1, sec / S_DETONATE);
+                const vig = sec < 24.5 ? prog * 0.25 : 0.25 + Math.min(1, (sec - 24.5) / (S_DETONATE - 24.5)) * 0.68;
+                setExplosionHudChant(lineText, prog, vig, sec >= 2.0 ? 28 : 14);
             }
 
-            // Circle lock-in SFX accents + burst sparkles at exact spawn ticks
+            // Spawn bursts when each of the 5 magic circles opens
             for (let i = 0; i < CIRCLES.length; i++) {
-                if (age === CIRCLES[i].at) {
+                if (!st.circleSpawned[i] && sec >= CIRCLES[i].at) {
+                    st.circleSpawned[i] = true;
                     const cy = st.ty - CIRCLES[i].yOff;
-                    if (!st.audioOk) sound(SoundID.Item29, st.tx, cy, 0.75, -0.2 + i * 0.18);
-                    else sound(SoundID.Item29, st.tx, cy, 0.25, 0.1 + i * 0.15);
+                    if (!st.audioOk) sound(SoundID.Item29, st.tx, cy, 0.72, -0.2 + i * 0.16);
                     if (Main.netMode !== 2) {
-                        for (let k = 0; k < 12; k++) {
-                            const a = (k / 12) * Math.PI * 2;
+                        for (let k = 0; k < 14; k++) {
+                            const a = (k / 14) * Math.PI * 2;
                             dust(st.tx + Math.cos(a) * CIRCLES[i].r, cy + Math.sin(a) * CIRCLES[i].r * 0.34,
-                                228, Math.cos(a) * 2.4, Math.sin(a) * 0.8 - 1.2, 1.35, true);
+                                228, Math.cos(a) * 2.6, Math.sin(a) * 0.8 - 1.4, 1.4, true);
                         }
                     }
-                }
-            }
-
-            // Swirling crimson-gold mana sucked into staff tip & ground zero
-            if (Main.netMode !== 2) {
-                const intensity = 1 + Math.floor((age / T_DETONATE) * 4);
-                for (let k = 0; k < intensity; k++) {
-                    const a = Math.random() * Math.PI * 2;
-                    const dist = 42 + Math.random() * 58;
-                    const sx = tipX + Math.cos(a) * dist;
-                    const sy = tipY + Math.sin(a) * dist;
-                    dust(sx, sy, Math.random() < 0.6 ? 60 : 228, -Math.cos(a) * 3.8, -Math.sin(a) * 3.8, 1.05 + (age / T_DETONATE) * 0.5, true);
-                }
-                // Ground-zero swirling crimson updraft embers
-                if (age >= 15) {
-                    const gCount = 1 + Math.floor((age / T_DETONATE) * 3);
-                    for (let k = 0; k < gCount; k++) {
-                        const a = Math.random() * Math.PI * 2;
-                        const r = 40 + Math.random() * 140;
-                        dust(st.tx + Math.cos(a) * r, st.ty + Math.sin(a) * r * 0.28,
-                            Math.random() < 0.55 ? 6 : 259, -Math.cos(a) * 1.6, -2.5 - Math.random() * 4.5, 1.2 + Math.random() * 0.6, true);
+                    if (proj.owner === Main.myPlayer) {
+                        shake(proj, 2.0 + i * 0.8, 8, Math.PI * 0.5);
                     }
                 }
-                if (age % 6 === 0) {
-                    sparkle(tipX, tipY, Color.new(255, 85, 65, 0), 0.9 + (age / T_DETONATE) * 1.1, 0, -0.5, 16);
+            }
+
+            // "EXPLOSION!!" vocal shout cue at 35.40s
+            if (!st.shouted && sec >= S_SHOUT) {
+                st.shouted = true;
+                if (proj.owner === Main.myPlayer) {
+                    triggerExplosionHudShout();
+                    shake(proj, 6, 18, Math.PI * 0.5);
                 }
             }
 
-            // Dynamic warm illumination around staff tip & target
-            const lBoost = 0.5 + (age / T_DETONATE) * 1.6;
-            light(tipX, tipY, 1.1 * lBoost, 0.28 * lBoost, 0.16 * lBoost);
-            light(st.tx, st.ty - 120, 1.2 * lBoost, 0.42 * lBoost, 0.12 * lBoost);
-
-            // Escalating rumble before silence beat
-            if (age >= 195 && age < T_IMPACT_FRM && age % 8 === 0) {
-                shake(proj, 2.5 + ((age - 195) / 55) * 5.0, 8, Math.random() * Math.PI * 2);
+            // Gathering pulse surges matching audio peaks at 39.20s and 41.60s
+            if (!st.pulse1 && sec >= S_PULSE_1) {
+                st.pulse1 = true;
+                if (proj.owner === Main.myPlayer) {
+                    triggerExplosionHudPulse(0.28, [255, 145, 48]);
+                    shake(proj, 5.5, 14, Math.random() * Math.PI * 2);
+                }
+            }
+            if (!st.pulse2 && sec >= S_PULSE_2) {
+                st.pulse2 = true;
+                if (proj.owner === Main.myPlayer) {
+                    triggerExplosionHudPulse(0.38, [255, 196, 72]);
+                    shake(proj, 9, 20, Math.PI * 0.5);
+                }
             }
 
-            // High-contrast anime blackout silence right before BOOM
-            if (age === T_IMPACT_FRM && proj.owner === Main.myPlayer) {
-                triggerExplosionHudImpactFrame(5);
+            // Swirling crimson-gold mana drawn into staff tip & ground zero
+            if (Main.netMode !== 2 && st.ticks % 2 === 0) {
+                const intensity = 1 + Math.floor(buildFrac * 3);
+                for (let k = 0; k < intensity; k++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const dist = 42 + Math.random() * 62;
+                    dust(tipX + Math.cos(a) * dist, tipY + Math.sin(a) * dist,
+                        Math.random() < 0.6 ? 60 : 228,
+                        -Math.cos(a) * 3.8, -Math.sin(a) * 3.8, 1.0 + buildFrac * 0.55, true);
+                }
+                if (sec >= 2.55) {
+                    const gCount = sec >= S_GATHER ? 4 : (1 + Math.floor(buildFrac * 2));
+                    for (let k = 0; k < gCount; k++) {
+                        const a = Math.random() * Math.PI * 2;
+                        const r = 40 + Math.random() * 150;
+                        dust(st.tx + Math.cos(a) * r, st.ty + Math.sin(a) * r * 0.28,
+                            Math.random() < 0.55 ? 6 : 259,
+                            -Math.cos(a) * 1.8, -2.6 - Math.random() * 4.8, 1.2 + Math.random() * 0.65, true);
+                    }
+                }
+                if (st.ticks % 8 === 0) {
+                    sparkle(tipX, tipY, Color.new(255, 85, 65, 0), 0.9 + buildFrac * 1.2, 0, -0.5, 16);
+                }
+            }
+
+            const lBoost = 0.5 + buildFrac * 1.9;
+            light(tipX, tipY, 1.1 * lBoost, 0.28 * lBoost, 0.16 * lBoost);
+            light(st.tx, st.ty - 140, 1.3 * lBoost, 0.44 * lBoost, 0.14 * lBoost);
+
+            // Escalating rumble during gathering (37.8s..43.75s)
+            if (sec >= S_GATHER && sec < S_SILENCE && st.ticks % 10 === 0) {
+                const gFrac = (sec - S_GATHER) / (S_SILENCE - S_GATHER);
+                shake(proj, 3.0 + gFrac * 6.5, 10, Math.random() * Math.PI * 2);
+            }
+
+            // Exact 240ms anime vacuum silence blackout right before BOOM (43.80s..44.04s)!
+            if (!st.silenced && sec >= S_SILENCE) {
+                st.silenced = true;
+                if (proj.owner === Main.myPlayer) {
+                    triggerExplosionHudImpactFrame(14);
+                }
             }
         }
 
-        // ---------------- PHASE 2: DETONATION AT TICK 255 (EXPLOSION!!) ----------------
-        if (age === T_DETONATE && !st.detonated) {
+        // ---------------- PHASE 2: DETONATION AT 44.05s (EXPLOSION!!) ----------------
+        if (!st.detonated && sec >= S_DETONATE) {
             st.detonated = true;
             if (proj.owner === Main.myPlayer) {
                 triggerExplosionHudBoom();
-                shake(proj, 24, 34, Math.PI * 0.5);
-                // Layered Terraria impact boom accents (especially if MediaPlayer is unavailable)
-                const vol = st.audioOk ? 0.45 : 1.0;
-                sound(SoundID.Item14, st.tx, st.ty, vol, -0.45);
-                sound(SoundID.Item62, st.tx, st.ty, vol, -0.35);
-                sound(SoundID.Item119, st.tx, st.ty, vol * 0.85, -0.5);
+                shake(proj, 26, 40, Math.PI * 0.5);
+                if (!st.audioOk) {
+                    sound(SoundID.Item14, st.tx, st.ty, 1.0, -0.45);
+                    sound(SoundID.Item62, st.tx, st.ty, 1.0, -0.35);
+                    sound(SoundID.Item119, st.tx, st.ty, 0.9, -0.5);
+                }
             }
 
-            // Seed perimeter fireball burst locations around ground zero
-            for (let k = 0; k < 14; k++) {
-                const a = (k / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-                const dist = 70 + Math.random() * 240;
+            // Seed multi-wave perimeter secondary explosion blasts spanning 44.05s..51.5s!
+            for (let k = 0; k < 28; k++) {
+                const a = (k / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+                const dist = 65 + Math.random() * 280;
                 st.perimBursts.push({
                     x: st.tx + Math.cos(a) * dist,
-                    y: st.ty + Math.sin(a) * dist * 0.34 - Math.random() * 45,
-                    delay: Math.floor(Math.random() * 14),
-                    scale: 0.75 + Math.random() * 0.95,
+                    y: st.ty + Math.sin(a) * dist * 0.34 - Math.random() * 65,
+                    delaySec: (k < 14 ? Math.random() * 1.4 : 1.5 + Math.random() * 5.2),
+                    scale: 0.8 + Math.random() * 1.1,
                 });
             }
 
-            // MASSIVE EXPLOSION HIT: Exact 1300 - 1500 damage to every enemy in blast dome & sky pillar!
+            // MASSIVE EXPLOSION HIT: Exact 1300 - 1500 damage to every enemy in blast dome & fire pillar!
             if (proj.owner === Main.myPlayer) {
                 const defMult = Main.masterMode ? 1.0 : (Main.expertMode ? 0.75 : 0.5);
                 for (const idx of hostileNPCs()) {
@@ -307,9 +378,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const inPillar = Math.abs(dx) <= PILLAR_HALF_W && nc.Y <= st.ty + 120 && nc.Y >= st.ty - PILLAR_H;
                     if (!inDome && !inPillar) continue;
 
-                    // Target 1300..1500 actual hit damage (compensating defense cleanly, no random crit spikes)
                     const defComp = Math.round(Math.max(0, Number(npc.defense) || 0) * defMult);
-                    const targetHit = 1340 + Math.floor(Math.random() * 121); // 1340..1460 center band -> 1300..1500 actual!
+                    const targetHit = 1340 + Math.floor(Math.random() * 121); // 1300-1500 actual damage band!
                     const hitDir = dx >= 0 ? 1 : -1;
                     try {
                         strikeNPC(player, npc, targetHit + defComp, 14, hitDir, false);
@@ -329,53 +399,65 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
             // Enormous ground-zero fiery dust eruption!
             if (Main.netMode !== 2) {
-                for (let k = 0; k < 56; k++) {
+                for (let k = 0; k < 60; k++) {
                     const a = Math.random() * Math.PI * 2;
-                    const spd = 5 + Math.random() * 16;
-                    dust(st.tx + (Math.random() - 0.5) * 40, st.ty + (Math.random() - 0.5) * 24,
+                    const spd = 5 + Math.random() * 17;
+                    dust(st.tx + (Math.random() - 0.5) * 44, st.ty + (Math.random() - 0.5) * 24,
                         k % 3 === 0 ? 259 : (k % 3 === 1 ? 6 : 31),
-                        Math.cos(a) * spd, Math.sin(a) * spd * 0.5 - 4 - Math.random() * 8,
-                        2.0 + Math.random() * 1.4, k % 3 !== 2);
+                        Math.cos(a) * spd, Math.sin(a) * spd * 0.5 - 4 - Math.random() * 9,
+                        2.1 + Math.random() * 1.4, k % 3 !== 2);
                 }
             }
         }
 
-        // ---------------- PHASE 3: AFTERMATH, SECONDARY SHOCKWAVES & COLLAPSE (256..415) ----------------
-        if (age > T_DETONATE) {
-            const dt = age - T_DETONATE;
-            if (dt === 13 || dt === 28) {
-                shake(proj, dt === 13 ? 14 : 7, 16, Math.random() * Math.PI * 2);
+        // ---------------- PHASE 3: 10.7s INFERNO AFTERMATH & COLLAPSE AT 54.78s ----------------
+        if (sec > S_DETONATE) {
+            const bSec = sec - S_DETONATE; // 0 .. 14.7s after detonation
+
+            // Secondary blast bass surges synced to audio.m4a peaks (45.60s & 50.80s)
+            if (!st.surge1 && sec >= S_SURGE_1) {
+                st.surge1 = true;
+                if (proj.owner === Main.myPlayer) {
+                    shake(proj, 15, 22, Math.random() * Math.PI * 2);
+                    triggerExplosionHudPulse(0.32, [255, 130, 42]);
+                }
             }
-
-            // Bright radiant inferno lighting across the blast zone & rising pillar
-            const fade = Math.max(0, 1 - dt / (T_END - T_DETONATE));
-            light(st.tx, st.ty - 40, 3.2 * fade, 1.45 * fade, 0.42 * fade);
-            light(st.tx, st.ty - 320, 2.6 * fade, 1.05 * fade, 0.30 * fade);
-            light(st.tx, st.ty - 520, 2.0 * fade, 0.72 * fade, 0.22 * fade);
-
-            // Ongoing rising fire embers & billowing ash fallout
-            if (Main.netMode !== 2 && dt < 130) {
-                const count = dt < 45 ? 5 : 2;
-                for (let k = 0; k < count; k++) {
-                    const rx = st.tx + (Math.random() - 0.5) * (160 + dt * 2.2);
-                    const ry = st.ty - Math.random() * Math.min(540, 160 + dt * 6);
-                    dust(rx, ry, Math.random() < 0.7 ? 6 : 259,
-                        (Math.random() - 0.5) * 3.5, -2.5 - Math.random() * 5.0,
-                        1.4 + Math.random() * 1.1, true);
+            if (!st.surge2 && sec >= S_SURGE_2) {
+                st.surge2 = true;
+                if (proj.owner === Main.myPlayer) {
+                    shake(proj, 12, 20, Math.PI * 0.5);
+                    triggerExplosionHudPulse(0.24, [255, 96, 36]);
                 }
             }
 
-            // Faithful Megumin face-plant collapse + 1-minute cooldown trigger!
-            if (age === T_COLLAPSE && !st.collapsed) {
+            const fade = Math.max(0, 1 - bSec / (S_END - S_DETONATE));
+            light(st.tx, st.ty - 40, 3.4 * fade, 1.50 * fade, 0.44 * fade);
+            light(st.tx, st.ty - 320, 2.8 * fade, 1.10 * fade, 0.32 * fade);
+            light(st.tx, st.ty - 540, 2.2 * fade, 0.78 * fade, 0.24 * fade);
+
+            // Ongoing firestorm embers & billowing fallout smoke
+            if (Main.netMode !== 2 && bSec < 12.5 && st.ticks % 2 === 0) {
+                const count = bSec < 6.0 ? 5 : 2;
+                for (let k = 0; k < count; k++) {
+                    const rx = st.tx + (Math.random() - 0.5) * (180 + bSec * 28);
+                    const ry = st.ty - Math.random() * Math.min(580, 180 + bSec * 65);
+                    dust(rx, ry, bSec > 8.5 && Math.random() < 0.45 ? 31 : (Math.random() < 0.7 ? 6 : 259),
+                        (Math.random() - 0.5) * 3.5, -2.5 - Math.random() * 5.0,
+                        1.4 + Math.random() * 1.2, bSec <= 8.5);
+                }
+            }
+
+            // Exact *THUD* peak at 54.78s -> faithful Megumin face-plant collapse + 1-minute cooldown!
+            if (!st.collapsed && sec >= S_COLLAPSE) {
                 st.collapsed = true;
                 triggerExplosionExhaustion(player);
-                if (proj.owner === Main.myPlayer) {
+                if (!st.audioOk && proj.owner === Main.myPlayer) {
                     sound(SoundID.Dig, player.Center.X, player.Center.Y, 0.85, -0.35);
                 }
             }
         }
 
-        if (age >= T_END) {
+        if (sec >= S_END) {
             proj.Kill();
         }
     }
@@ -386,26 +468,24 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const player = Main.player[proj.owner];
         if (!player || !player.active) return false;
 
-        const age = st.age;
+        const sec = st.sec;
         const c = player.MountedCenter;
         const dir = st.tx >= c.X ? 1 : -1;
 
-        // 1. Draw the Held Crimson Archmage's Staff (hidden once player collapses!)
-        if (age < T_COLLAPSE) {
+        // 1. Held Crimson Archmage's Staff (lowered/hidden once player collapses at 54.78s!)
+        if (sec < S_COLLAPSE) {
             try {
                 const tex = Terraria.GameContent.TextureAssets.Projectile[proj.type].Value;
                 if (tex) {
                     const sp = Main.screenPosition;
                     const se = dir < 0 ? Effects.SpriteEffects.FlipVertically : Effects.SpriteEffects.None;
-                    const ox = 16; // grip point near lower handle
-                    const oy = tex.Height * 0.5;
                     Main.spriteBatch[DRAW_V](
                         tex,
                         Vector2.new(c.X - sp.X, c.Y - sp.Y),
                         null,
                         lightColor,
                         proj.rotation,
-                        Vector2.new(ox, oy),
+                        Vector2.new(16, tex.Height * 0.5),
                         Vector2.new(1.08, 1.08),
                         se,
                         0
@@ -413,198 +493,212 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
             } catch (_) { }
 
-            // Glowing crimson mana orb flare at the tip of the staff!
+            // Glowing crimson orb flare at the tip of the staff!
             const tipX = c.X + Math.cos(proj.rotation) * 54;
             const tipY = c.Y + Math.sin(proj.rotation) * 54;
-            const charge = Math.min(1, age / T_DETONATE);
-            const pulse = 0.85 + Math.sin(age * 0.35) * 0.15;
-            if (age < T_DETONATE) {
-                drawGlow(tipX, tipY, (24 + charge * 42) * pulse, glow(255, 42, 48, 0.72 * (0.35 + charge * 0.65)));
-                drawGlow(tipX, tipY, (12 + charge * 22) * pulse, glow(255, 224, 130, 0.85 * (0.3 + charge * 0.7)));
-                drawFlare(tipX, tipY, (0.55 + charge * 1.15) * pulse, glow(255, 196, 95, 0.85), age * 0.08);
+            const charge = Math.min(1, sec / S_DETONATE);
+            const pulse = 0.85 + Math.sin(st.ticks * 0.32) * 0.15;
+            if (sec < S_DETONATE) {
+                drawGlow(tipX, tipY, (22 + charge * 46) * pulse, glow(255, 42, 48, 0.75 * (0.30 + charge * 0.70)));
+                drawGlow(tipX, tipY, (11 + charge * 24) * pulse, glow(255, 224, 130, 0.88 * (0.28 + charge * 0.72)));
+                drawFlare(tipX, tipY, (0.55 + charge * 1.25) * pulse, glow(255, 196, 95, 0.88), st.ticks * 0.08);
+            }
+            // During "EXPLOSION!!" shout (35.4s..37.8s): crimson energy arc connects staff tip -> zenith circle!
+            if (sec >= S_SHOUT && sec < S_GATHER + 0.5 && st.ticks % 2 === 0) {
+                drawLightningSegment(tipX, tipY, st.tx, st.ty - 525, glow(255, 244, 180, 0.92), glow(255, 58, 28, 0.65), 4);
             }
         }
 
-        // 2. Draw the 5 Iconic KonoSuba Stacked Magic Circles (Chant -> Convergence!)
+        // 2. The 5 Iconic KonoSuba Stacked Magic Circles (Chant -> Gathering -> Singularity Convergence!)
         const texOuter = fxTexture('ExplosionCircleOuter');
         const texInner = fxTexture('ExplosionCircleInner');
         const texPillar = fxTexture('ExplosionPillar');
 
-        if (age < T_DETONATE + 14) {
-            const conv = age >= T_CONVERGE ? Math.min(1, (age - T_CONVERGE) / (T_DETONATE - T_CONVERGE)) : 0;
-            const convEase = conv * conv * conv; // violent accelerating plunge into ground zero!
-            const postFade = age >= T_DETONATE ? Math.max(0, 1 - (age - T_DETONATE) / 14) : 1;
+        if (sec < S_DETONATE + 0.35) {
+            // Smooth convergence during final plunge (41.60s .. 44.05s)
+            const conv = sec >= S_PULSE_2 ? Math.min(1, (sec - S_PULSE_2) / (S_DETONATE - S_PULSE_2)) : 0;
+            const convEase = conv * conv * conv;
+            const postFade = sec >= S_DETONATE ? Math.max(0, 1 - (sec - S_DETONATE) / 0.35) : 1;
 
-            // Central golden-crimson vertical targeting beam linking stacked circles once 2+ circles appear
-            if (age >= 65 && age < T_DETONATE && texPillar) {
-                const beamProg = Math.min(1, (age - 65) / 145);
-                const beamH = 140 + beamProg * 420 * (1 - convEase * 0.85);
-                const beamW = (18 + beamProg * 36) * (1 - convEase * 0.65) * (0.9 + Math.sin(age * 0.5) * 0.1);
-                drawFX(texPillar, st.tx, st.ty - beamH * 0.5, glow(255, 110, 42, 0.45 * beamProg), 0,
+            // Vertical luminous targeting beam linking all 5 circles once Circle 5 opens (24.49s..44.05s)
+            if (sec >= 24.49 && sec < S_DETONATE && texPillar) {
+                const beamProg = Math.min(1, (sec - 24.49) / 13.5);
+                const gBoost = sec >= S_GATHER ? 1.55 : 1.0;
+                const beamH = (260 + beamProg * 360) * (1 - convEase * 0.82);
+                const beamW = (22 + beamProg * 44) * gBoost * (1 - convEase * 0.55) * (0.9 + Math.sin(st.ticks * 0.5) * 0.1);
+                drawFX(texPillar, st.tx, st.ty - beamH * 0.5, glow(255, 110, 42, 0.50 * beamProg), 0,
                     texPillar.Width * 0.5, texPillar.Height * 0.5, beamW / texPillar.Width, beamH / texPillar.Height);
-                drawFX(texPillar, st.tx, st.ty - beamH * 0.5, glow(255, 238, 165, 0.35 * beamProg), 0,
-                    texPillar.Width * 0.5, texPillar.Height * 0.5, (beamW * 0.35) / texPillar.Width, beamH / texPillar.Height);
+                drawFX(texPillar, st.tx, st.ty - beamH * 0.5, glow(255, 238, 165, 0.40 * beamProg), 0,
+                    texPillar.Width * 0.5, texPillar.Height * 0.5, (beamW * 0.36) / texPillar.Width, beamH / texPillar.Height);
             }
 
-            // Draw each spawned perspective-foreshortened magic circle from bottom to top
+            // Descending plasma orb diving down from zenith circle -> ground zero during gathering (37.8s..44.05s)!
+            if (sec >= S_GATHER && sec < S_DETONATE) {
+                const dive = Math.min(1, (sec - S_GATHER) / (S_DETONATE - S_GATHER));
+                const diveEase = dive * dive;
+                const orbY = st.ty - 525 * (1 - diveEase);
+                const orbR = 32 + dive * 68;
+                drawGlow(st.tx, orbY, orbR * 1.4, glow(255, 72, 24, 0.82));
+                drawGlow(st.tx, orbY, orbR * 0.85, glow(255, 224, 118, 0.95));
+                drawGlow(st.tx, orbY, orbR * 0.42, glow(255, 255, 235, 1));
+                drawFlare(st.tx, orbY, 1.4 + dive * 2.6, glow(255, 240, 175, 0.95), st.ticks * 0.12);
+            }
+
             for (let i = 0; i < CIRCLES.length; i++) {
                 const ci = CIRCLES[i];
-                if (age < ci.at) continue;
-                const localAge = age - ci.at;
-                const pop = Math.min(1, localAge / 14);
+                if (sec < ci.at) continue;
+                const localSec = sec - ci.at;
+                const pop = Math.min(1, localSec / 0.35);
                 const spring = pop < 1 ? (1 - Math.pow(1 - pop, 3)) * 1.12 : 1.0;
 
-                // Plunge downward & compress inward during convergence, then blast outward after T_DETONATE!
                 const cy = st.ty - ci.yOff * (1 - convEase * 0.94);
-                const expandAfter = age >= T_DETONATE ? 1 + (age - T_DETONATE) * 0.24 : 1;
+                const expandAfter = sec >= S_DETONATE ? 1 + (sec - S_DETONATE) * 10.0 : 1;
                 const radius = ci.r * spring * (1 - convEase * 0.72) * expandAfter;
                 const tex = ci.outer ? texOuter : texInner;
                 if (!tex) continue;
 
                 const sx = (radius * 2) / tex.Width;
-                const sy = sx * 0.34; // 3D ground-plane ellipse foreshortening!
-                const bright = Math.min(1, pop * 1.2) * postFade * (0.85 + Math.sin(age * 0.25 + i) * 0.15);
+                const sy = sx * 0.34;
+                const bright = Math.min(1, pop * 1.2) * postFade * (0.85 + Math.sin(st.ticks * 0.22 + i) * 0.15);
 
-                // Additive crimson outer halo + crisp blazing gold-scarlet circle
-                drawFX(tex, st.tx, cy, glow(255, 72, 24, 0.72 * bright), st.circleAngles[i], tex.Width * 0.5, tex.Height * 0.5, sx * 1.06, sy * 1.06);
-                drawFX(tex, st.tx, cy, glow(255, 226, 138, 0.95 * bright), st.circleAngles[i], tex.Width * 0.5, tex.Height * 0.5, sx, sy);
+                drawFX(tex, st.tx, cy, glow(255, 72, 24, 0.75 * bright), st.circleAngles[i], tex.Width * 0.5, tex.Height * 0.5, sx * 1.06, sy * 1.06);
+                drawFX(tex, st.tx, cy, glow(255, 228, 140, 0.95 * bright), st.circleAngles[i], tex.Width * 0.5, tex.Height * 0.5, sx, sy);
 
-                // Crackling crimson lightning arcs jumping down between stacked circles!
-                if (i > 0 && age < T_DETONATE && (age + i * 3) % 7 === 0) {
+                if (i > 0 && sec < S_DETONATE && (st.ticks + i * 3) % (sec >= S_GATHER ? 4 : 9) === 0) {
                     const prevY = st.ty - CIRCLES[i - 1].yOff * (1 - convEase * 0.94);
                     const ang = Math.random() * Math.PI * 2;
-                    const x0 = st.tx + Math.cos(ang) * radius * 0.7;
-                    const x1 = st.tx + Math.cos(ang + 0.5) * CIRCLES[i - 1].r * (1 - convEase * 0.7) * 0.7;
+                    const x0 = st.tx + Math.cos(ang) * radius * 0.72;
+                    const x1 = st.tx + Math.cos(ang + 0.5) * CIRCLES[i - 1].r * (1 - convEase * 0.7) * 0.72;
                     drawLightningSegment(x0, cy, x1, prevY, glow(255, 240, 175, 0.9), glow(255, 58, 28, 0.65), 3);
                 }
             }
 
-            // Singularity pinpoint flash right before detonation (t = 240..254)!
-            if (age >= 238 && age < T_DETONATE) {
-                const u = (age - 238) / (T_DETONATE - 238);
-                drawGlow(st.tx, st.ty - 12, 55 + u * 125, glow(255, 110, 32, 0.85 * u));
-                drawGlow(st.tx, st.ty - 12, 24 + u * 62, glow(255, 250, 215, u));
-                drawFlare(st.tx, st.ty - 12, 1.4 + u * 3.8, glow(255, 240, 175, u), 0);
+            // Singularity pinpoint star flash right during vacuum silence (43.50s..44.04s)!
+            if (sec >= 43.45 && sec < S_DETONATE) {
+                const u = (sec - 43.45) / (S_DETONATE - 43.45);
+                drawGlow(st.tx, st.ty - 12, 65 + u * 145, glow(255, 110, 32, 0.88 * u));
+                drawGlow(st.tx, st.ty - 12, 28 + u * 72, glow(255, 250, 215, u));
+                drawFlare(st.tx, st.ty - 12, 1.6 + u * 4.5, glow(255, 240, 175, u), 0);
             }
         }
 
-        // 3. THE KONOSUBA EXPLOSION SPECTACLE (t = 255..415)!!
-        if (age >= T_DETONATE) {
-            const dt = age - T_DETONATE;
-            const total = T_END - T_DETONATE; // 160 ticks
-            const lifeFrac = Math.min(1, dt / total);
+        // 3. THE FULL 14.7s KONOSUBA EXPLOSION SPECTACLE (44.05s .. 58.75s)!!
+        if (sec >= S_DETONATE) {
+            const bSec = sec - S_DETONATE; // 0 .. 14.70s
+            const bTotal = S_END - S_DETONATE;
+            const lifeFrac = Math.min(1, bSec / bTotal);
 
             const texCap   = fxTexture('ExplosionMushroomCap');
             const texShock = fxTexture('ExplosionShockRing');
             const texSmoke = fxTexture('ExplosionSmokeRing');
             const texExp   = fxTexture('VfxExplosionSheet');
 
-            // 3A. Giant Background Crimson Heat Bloom Illuminating the Sky
-            const bloomFade = Math.max(0, 1 - lifeFrac * 1.12);
-            const bloomR = 260 + Math.min(1, dt / 16) * 280 + dt * 0.9;
-            drawGlow(st.tx, st.ty - 160, bloomR, glow(255, 62, 18, 0.62 * bloomFade));
-            drawGlow(st.tx, st.ty - 60, bloomR * 0.72, glow(255, 175, 58, 0.58 * bloomFade));
+            // 3A. Giant Background Crimson-Orange Sky Bloom
+            const bloomFade = Math.max(0, 1 - lifeFrac * 1.05);
+            const bloomR = 280 + Math.min(1, bSec / 0.6) * 320 + bSec * 14;
+            drawGlow(st.tx, st.ty - 175, bloomR, glow(255, 62, 18, 0.65 * bloomFade));
+            drawGlow(st.tx, st.ty - 65, bloomR * 0.74, glow(255, 175, 58, 0.60 * bloomFade));
 
-            // 3B. Sky-Piercing Incandescent Fire Pillar (Stem of the Mushroom Cloud!)
-            if (texPillar && dt < 138) {
-                const grow = Math.min(1, dt / 12);
+            // 3B. Sky-Piercing Incandescent Fire Pillar (Stem of the Mushroom Cloud: 0..10.5s after BOOM)
+            if (texPillar && bSec < 11.2) {
+                const grow = Math.min(1, bSec / 0.45);
                 const easeGrow = 1 - Math.pow(1 - grow, 3);
-                const pFade = dt < 75 ? 1.0 : Math.max(0, 1 - (dt - 75) / 63);
-                const pH = 120 + easeGrow * 580 + Math.min(80, dt * 0.65);
-                const pW = (185 * easeGrow + 45) * (1 - Math.max(0, (dt - 55) / 140) * 0.45) * (0.94 + Math.sin(dt * 0.6) * 0.06);
+                const pFade = bSec < 6.8 ? 1.0 : Math.max(0, 1 - (bSec - 6.8) / 4.4);
+                const pH = 140 + easeGrow * 600 + Math.min(100, bSec * 12);
+                const pW = (200 * easeGrow + 50) * (1 - Math.max(0, (bSec - 5.0) / 10.0) * 0.45) * (0.94 + Math.sin(st.ticks * 0.55) * 0.06);
 
-                // Crimson outer plasma stem + white-gold blazing inner core
                 drawFX(texPillar, st.tx, st.ty - pH * 0.46, glow(255, 108, 32, 0.92 * pFade), 0,
-                    texPillar.Width * 0.5, texPillar.Height * 0.5, (pW * 1.28) / texPillar.Width, pH / texPillar.Height);
-                drawFX(texPillar, st.tx, st.ty - pH * 0.46, glow(255, 242, 172, 0.95 * pFade), 0,
-                    texPillar.Width * 0.5, texPillar.Height * 0.5, (pW * 0.68) / texPillar.Width, (pH * 0.95) / texPillar.Height);
+                    texPillar.Width * 0.5, texPillar.Height * 0.5, (pW * 1.32) / texPillar.Width, pH / texPillar.Height);
+                drawFX(texPillar, st.tx, st.ty - pH * 0.46, glow(255, 242, 172, 0.96 * pFade), 0,
+                    texPillar.Width * 0.5, texPillar.Height * 0.5, (pW * 0.70) / texPillar.Width, (pH * 0.95) / texPillar.Height);
             }
 
-            // 3C. Blazing Ground-Zero Fireball Dome Core (t = 0..78 after BOOM)
-            if (dt < 82) {
-                const domeGrow = Math.min(1, dt / 14);
+            // 3C. Blazing Ground-Zero Fireball Dome Core (0..7.5s after BOOM)
+            if (bSec < 7.8) {
+                const domeGrow = Math.min(1, bSec / 0.5);
                 const domeEase = 1 - Math.pow(1 - domeGrow, 3);
-                const domeFade = dt < 28 ? 1.0 : Math.max(0, 1 - (dt - 28) / 54);
-                const domeR = 90 + domeEase * 245;
-                drawGlow(st.tx, st.ty - 32, domeR * 1.25, glow(255, 84, 24, 0.85 * domeFade));
-                drawGlow(st.tx, st.ty - 32, domeR * 0.88, glow(255, 210, 88, 0.95 * domeFade));
-                drawGlow(st.tx, st.ty - 32, domeR * 0.52, glow(255, 255, 232, domeFade));
+                const domeFade = bSec < 2.8 ? 1.0 : Math.max(0, 1 - (bSec - 2.8) / 5.0);
+                const domeR = 100 + domeEase * 270;
+                drawGlow(st.tx, st.ty - 36, domeR * 1.25, glow(255, 84, 24, 0.86 * domeFade));
+                drawGlow(st.tx, st.ty - 36, domeR * 0.88, glow(255, 210, 88, 0.96 * domeFade));
+                drawGlow(st.tx, st.ty - 36, domeR * 0.52, glow(255, 255, 232, domeFade));
             }
 
-            // 3D. Iconic Mid-Stem Condensation Mach Vapor Ring (KonoSuba Signature!)
-            if (texSmoke && dt >= 10 && dt < 142) {
-                const u = (dt - 10) / 132;
-                const ease = 1 - Math.pow(1 - Math.min(1, u * 2.2), 3);
-                const rFade = u < 0.15 ? (u / 0.15) : Math.max(0, 1 - (u - 0.15) / 0.85);
-                const ringY = st.ty - 210 - ease * 115;
-                const ringW = 190 + ease * 270 + u * 85;
+            // 3D. Iconic Mid-Stem Condensation Mach Vapor Ring (0.3s..11.5s after BOOM)
+            if (texSmoke && bSec >= 0.30 && bSec < 11.8) {
+                const u = (bSec - 0.30) / 11.5;
+                const ease = 1 - Math.pow(1 - Math.min(1, u * 3.0), 3);
+                const rFade = u < 0.08 ? (u / 0.08) : Math.max(0, 1 - (u - 0.08) / 0.92);
+                const ringY = st.ty - 220 - ease * 130;
+                const ringW = 200 + ease * 300 + u * 110;
                 const ringH = ringW * 0.34;
-                drawFX(texSmoke, st.tx, ringY, Color.new(255, 235, 200, Math.round(215 * rFade)), 0,
+                drawFX(texSmoke, st.tx, ringY, Color.new(255, 235, 200, Math.round(220 * rFade)), 0,
                     texSmoke.Width * 0.5, texSmoke.Height * 0.5, ringW / texSmoke.Width, ringH / texSmoke.Height);
                 drawFX(texSmoke, st.tx, ringY, glow(255, 165, 72, 0.65 * rFade), 0,
                     texSmoke.Width * 0.5, texSmoke.Height * 0.5, (ringW * 1.04) / texSmoke.Width, (ringH * 1.04) / texSmoke.Height);
             }
 
-            // 3E. Giant Billowing Mushroom Cloud Crown atop the Pillar!
-            if (texCap && dt >= 6 && dt < 156) {
-                const u = (dt - 6) / 150;
-                const bloom = 1 - Math.pow(1 - Math.min(1, u * 2.8), 3);
-                const capFade = u < 0.08 ? (u / 0.08) : (u < 0.62 ? 1.0 : Math.max(0, 1 - (u - 0.62) / 0.38));
-                const capY = st.ty - 260 - bloom * 300 - u * 45;
-                const capW = 190 + bloom * 355 + u * 65;
+            // 3E. Giant Billowing Mushroom Cloud Crown atop the Pillar (0.15s..14.6s after BOOM!)
+            if (texCap && bSec >= 0.15 && bSec < bTotal) {
+                const u = (bSec - 0.15) / (bTotal - 0.15);
+                const bloom = 1 - Math.pow(1 - Math.min(1, u * 3.5), 3);
+                const capFade = u < 0.05 ? (u / 0.05) : (u < 0.68 ? 1.0 : Math.max(0, 1 - (u - 0.68) / 0.32));
+                const capY = st.ty - 270 - bloom * 315 - u * 60;
+                const capW = 210 + bloom * 390 + u * 85;
                 const capH = capW * 0.72;
 
-                // Alpha-blended solid fiery mushroom cloud dome + glowing additive underside flare
-                const cool = Math.max(0, Math.min(1, (u - 0.35) / 0.65));
-                const cr = Math.round(255 - cool * 65);
-                const cg = Math.round(240 - cool * 115);
-                const cb = Math.round(220 - cool * 135);
-                drawFX(texCap, st.tx, capY, Color.new(cr, cg, cb, Math.round(248 * capFade)), 0,
+                // Slowly cools from blazing molten fire dome into dramatic smoldering ember cloud!
+                const cool = Math.max(0, Math.min(1, (u - 0.42) / 0.58));
+                const cr = Math.round(255 - cool * 95);
+                const cg = Math.round(240 - cool * 145);
+                const cb = Math.round(220 - cool * 155);
+                drawFX(texCap, st.tx, capY, Color.new(cr, cg, cb, Math.round(250 * capFade)), 0,
                     texCap.Width * 0.5, texCap.Height * 0.5, capW / texCap.Width, capH / texCap.Height);
-                if (u < 0.65) {
-                    const addK = (1 - u / 0.65) * 0.82 * capFade;
+                if (u < 0.62) {
+                    const addK = (1 - u / 0.62) * 0.85 * capFade;
                     drawFX(texCap, st.tx, capY + 8, glow(255, 165, 52, addK), 0,
                         texCap.Width * 0.5, texCap.Height * 0.5, (capW * 1.04) / texCap.Width, (capH * 1.04) / texCap.Height);
                 }
             }
 
-            // 3F. Dual Supersonic Ground Shockwave Rings Blasting Outward!
+            // 3F. Triple Supersonic Ground Shockwave Rings Synced to Audio Surges (44.05s, 45.60s, 50.80s!)
             if (texShock) {
-                for (let w = 0; w < 2; w++) {
-                    const start = w * 13;
-                    if (dt < start || dt > start + 52) continue;
-                    const wu = (dt - start) / 52;
+                const waveStarts = [0.0, S_SURGE_1 - S_DETONATE, S_SURGE_2 - S_DETONATE];
+                for (let w = 0; w < waveStarts.length; w++) {
+                    const wdt = bSec - waveStarts[w];
+                    if (wdt < 0 || wdt > 1.35) continue;
+                    const wu = wdt / 1.35;
                     const ease = 1 - Math.pow(1 - wu, 3);
                     const wFade = Math.max(0, 1 - wu);
-                    const sw = 120 + ease * (w === 0 ? 640 : 500);
+                    const sw = 130 + ease * (w === 0 ? 700 : w === 1 ? 580 : 500);
                     const sh = sw * (w === 0 ? 0.30 : 0.25);
-                    drawFX(texShock, st.tx, st.ty + 4, glow(255, w === 0 ? 220 : 140, w === 0 ? 110 : 48, 0.95 * wFade), 0,
+                    drawFX(texShock, st.tx, st.ty + 4, glow(255, w === 0 ? 220 : 145, w === 0 ? 110 : 52, 0.95 * wFade), 0,
                         texShock.Width * 0.5, texShock.Height * 0.5, sw / texShock.Width, sh / texShock.Height);
                 }
             }
 
-            // 3G. Perimeter Secondary Explosion Fireballs (4x4 VfxExplosionSheet)
-            if (texExp && dt < 48) {
+            // 3G. Rolling Perimeter Secondary Explosion Fireballs (4x4 VfxExplosionSheet)
+            if (texExp && bSec < 8.0) {
                 const sp = Main.screenPosition;
                 const fw = Math.floor(texExp.Width / 4);
                 const fh = Math.floor(texExp.Height / 4);
                 for (let i = 0; i < st.perimBursts.length; i++) {
                     const b = st.perimBursts[i];
-                    const bt = dt - b.delay;
-                    if (bt < 0 || bt >= 32) continue;
-                    const frame = Math.min(15, Math.floor(bt / 2));
+                    const bt = bSec - b.delaySec;
+                    if (bt < 0 || bt >= 0.65) continue;
+                    const frame = Math.min(15, Math.floor((bt / 0.65) * 16));
                     const fx = (frame % 4) * fw;
                     const fy = Math.floor(frame / 4) * fh;
-                    const bf = Math.max(0, 1 - bt / 32);
+                    const bf = Math.max(0, 1 - bt / 0.65);
                     try {
                         Main[ENTITY_DRAW](
                             texExp,
                             Vector2.new(b.x - sp.X, b.y - sp.Y),
                             Rectangle.new(fx, fy, fw, fh),
-                            glow(255, 195, 95, 0.88 * bf),
+                            glow(255, 195, 95, 0.90 * bf),
                             0,
                             Vector2.new(fw * 0.5, fh * 0.5),
-                            b.scale * 1.4,
+                            b.scale * 1.45,
                             Effects.SpriteEffects.None,
                             0
                         );
@@ -612,10 +706,10 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
             }
 
-            // 3H. Blinding Horizontal Anamorphic Star Lens Flare at Detonation Peak!
-            if (dt < 26) {
-                const flFade = Math.max(0, 1 - dt / 26);
-                drawFlare(st.tx, st.ty - 36, 4.5 * flFade + 1.2, glow(255, 245, 195, flFade), 0);
+            // 3H. Blinding Horizontal Star Lens Flare at Detonation Peak!
+            if (bSec < 1.1) {
+                const flFade = Math.max(0, 1 - bSec / 1.1);
+                drawFlare(st.tx, st.ty - 38, 4.8 * flFade + 1.4, glow(255, 245, 195, flFade), 0);
             }
         }
 
@@ -628,7 +722,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         clearActiveExplosionProj(proj.owner, proj.whoAmI);
         if (proj.owner === Main.myPlayer) {
             clearExplosionHudCast();
-            // If cancelled early (e.g. player died mid-chant), stop the chant audio immediately
             if (st && !st.detonated) {
                 stopExplosionAudio();
             }
