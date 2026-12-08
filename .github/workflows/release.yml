@@ -59,10 +59,11 @@ jobs:
           Stick Weapons Mod for Terraria Mobile (TL Pro).
 
           ### Whats inside
-          - 120 new items: 88 stick weapons (Wooden Stick to Pinnacle Stick + boss drops), 25 stick accessories (16 base + 9 Tinkerer combos), and 7 boss summon items
+          - 121 new items: 89 stick weapons (Wooden Stick to Pinnacle Stick, boss drops, and Crimson Archmage's Staff with full Explosion chant & voice audio), 25 stick accessories (16 base + 9 Tinkerer combos), and 7 boss summon items
           - 8 custom bosses: Cloud Martialist, Lunar Guardian, Grand Archmage, Tempest Navigator, Monkey King (hides in disguise as a critter), Beatbox Rival (rhythm duel), Crimson Shrine Maiden (bullet hell), and Tyrant King
           - The Stickwright town NPC and in-game Stick Codex
-          - 8 new buffs
+          - 9 new buffs (including Explosion Exhaustion)
+          - Native Terraria camera screen shake enabled across sticks, bosses, and Explosion
           - Compressed boss music and textures for smaller downloads and faster loading on mobile
 
           ### How to install
