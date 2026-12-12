@@ -32,7 +32,7 @@ Multiplayer isn't really tested yet, so play single player first. If you run int
 
 ## Credits and usage
 
-Made by Maxthumbwood. The TL framework comes from the TL Pro ExampleMod by GST378 and Animatak_, which is based on tModLoader, and the mod also builds on work from the Terraria Mobile modding community. Check [CREDITS.txt](CREDITS.txt) for the full list.
+Made by Maxthumbwood, with contributions from the Moonshine and TL teams. The TL framework comes from the TL Pro ExampleMod by GST378 and Animatak_, which is based on tModLoader, and the mod also builds on work from the Terraria Mobile modding community. Check [CREDITS.txt](CREDITS.txt) for the full list.
 
 You can use, play, modify, and share this mod however you want, just credit Maxthumbwood as the original creator. You can't redistribute or reupload it under your own name or a different name, or claim it as yours. See [LICENSE](LICENSE) for the full terms.
 
