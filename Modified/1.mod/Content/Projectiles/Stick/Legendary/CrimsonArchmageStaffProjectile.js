@@ -30,7 +30,7 @@ import {
 
 const { Main } = Terraria;
 const { Color, Vector2, Rectangle, Effects } = Modules;
-const { SoundID } = Terraria.ID;
+const { SoundID, BuffID } = Terraria.ID;
 
 const DRAW_V = 'void Draw(Texture2D texture, Vector2 position, Nullable`1 sourceRectangle, Color color, float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)';
 const ENTITY_DRAW = 'void EntitySpriteDraw(Texture2D texture, Vector2 position, Rectangle sourceRectangle, Color color, float rotation, Vector2 origin, float scale, SpriteEffects effects, float worthless)';
@@ -1426,8 +1426,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const hitDir = dx >= 0 ? 1 : -1;
                     try {
                         strikeNPC(player, npc, targetHit + defComp, 14, hitDir, st.isHeavy, st.isHeavy);
-                        buff(npc, 323, 600);
-                        buff(npc, 189, 240);
+                        // Hellfire for 10 seconds; do not stack Daybreak on the blast.
+                        buff(npc, BuffID.OnFire3, 600);
                     } catch (_) { }
 
                     if (Main.netMode !== 2) {
