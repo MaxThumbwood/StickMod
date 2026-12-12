@@ -243,7 +243,7 @@
     "HakureiOffering": "Invoca a Donzela do Santuário Carmesim para um Duelo de Cartas de Feitiço\nConsumível; Modo Difícil apenas um jogador",
     "KeyOfBabiluSummon": "Invoca o Rei Tirano, Soberano dos Cofres\nConsumível; Modo Difícil apenas um jogador\nCom 30% de vida ele fica IMUNE e conjura Ruptura do Mundo — sobreviva até 0.0s!",
     "EaSwordStick": "[Bastão] Relíquia giratória de ruptura do Rei Tirano\nToque: abre Portais Dourados fixos disparando 4 tipos de relíquias\nAmplo: dispara 3 ondas cortantes carmesim que detonam ao atingir\nGiro: gira os tambores de obsidiana em alta velocidade encadeando raios e relíquias guiadas\nPesado: Postura Soberana varre um feixe animado Ruptura do Mundo seguindo seu cursor",
-    "CrimsonArchmageStaff": "Trilhe o caminho das explosões!\nUsa 200 de mana e entoa o cântico completo empilhando 5 círculos arcanos para disparar uma EXPLOSÃO de 1300-1500 de dano\nDrena a mana restante, derruba você depois e tem recarga de 1 minuto"
+    "CrimsonArchmageStaff": "Trilhe o caminho das explosões!\nUsa 200 de mana e entoa o cântico completo empilhando 5 círculos arcanos para disparar uma EXPLOSÃO de 5000 de dano\nDrena a mana restante, derruba você depois e tem recarga de 1 minuto"
   },
   "ProjectileName": {
     "WoodenStickProjectile": "Bastão de Madeira",

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { explosionZoomOffset, createExplosionCamera } from '../Modified/1.mod/Content/Explosion/ExplosionCamera.js';
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
+near(explosionZoomOffset(0),0); near(explosionZoomOffset(3),0.22); near(explosionZoomOffset(38),0.22); near(explosionZoomOffset(44),0);
+assert.ok(explosionZoomOffset(1)<explosionZoomOffset(2)); assert.ok(explosionZoomOffset(40)>explosionZoomOffset(43));
+let z=2.5; let writes=0; const c=createExplosionCamera(()=>z,v=>{z=v;writes++;return true;});
+c.start(2); c.update(2,3); near(z,2.5/1.22); c.enforce(); near(z,2.5/1.22); c.stop(3); near(z,2.5/1.22); c.stop(2); near(z,2.5);
+c.start(2); c.update(2,3); z=3.3; c.enforce(); c.stop(2); near(z,3.3);
+z=1; c.start(2); c.update(2,43); assert.ok(z<1 && z>1/1.22); c.update(2,44); near(z,1); c.stop(); near(z,1);
+const before=writes; z=0; c.start(9); c.update(9,3); c.stop(); assert.equal(writes,before);
+console.log('Mobile camera timing, relative scale and restoration tests passed');

@@ -4,7 +4,7 @@ import { ModProjectile } from './../../../../TL/ModProjectile.js';
 import { canCastExplosion, notifyCooldownIfNeeded } from './../../../Explosion/ExplosionSystem.js';
 
 // Crimson Archmage's Staff — uncraftable / cheat menu only for now.
-// 1 signature spell: full dramatic chant followed by a colossal 1300-1500 damage EXPLOSION,
+// 1 signature spell: full dramatic chant followed by a colossal 5,000 base-damage EXPLOSION,
 // followed by a face-plant collapse and 1-minute cooldown.
 export class CrimsonArchmageStaff extends ModItem {
     constructor() {
@@ -21,7 +21,7 @@ export class CrimsonArchmageStaff extends ModItem {
         this.Item.noUseGraphic = true;
         this.Item.channel = true;
         this.Item.mana = 0; // Enforced strictly by CanUseItem & CrimsonArchmageStaffProjectile: 150 MP (Wide) / 200 MP (Heavy)
-        this.SetWeaponValues(1400, 14, 0);
+        this.SetWeaponValues(5000, 14, 0);
         this.SetDefaultWeaponStyle(30, false);
         this.Item.useStyle = Terraria.ID.ItemUseStyleID.Shoot;
         this.Item.shoot = ModProjectile.getTypeByName('CrimsonArchmageStaffProjectile');

@@ -410,8 +410,6 @@ export function setExplosionHudChant(text, progress, vignette, skyDark = -1, isH
 
 export function triggerExplosionHudShout() {
     hud.shoutTicks = 120; // ~2.0s blazing callout while Megumin shouts "Explosion!!" (35.85s..37.85s)
-    hud.flashAlpha = Math.max(hud.flashAlpha, 0.36);
-    hud.flashRgb = [255, 118, 48];
 }
 
 export function triggerExplosionHudImpactFrame(frames = 15) {
@@ -425,8 +423,6 @@ export function triggerExplosionHudBoom() {
     hud.lineFade = 0;
     hud.shoutTicks = 0;
     hud.boomTicks = 130;
-    hud.flashAlpha = 0.96;
-    hud.flashRgb = [255, 248, 210];
     hud.vignetteAlpha = hud.heavyMode ? 0.95 : 0.84;
     hud.skyDarken = hud.heavyMode ? 0.42 : 0.34;
 }

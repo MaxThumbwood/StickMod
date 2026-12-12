@@ -3,6 +3,10 @@ import { ModProjectile } from './../../../../TL/ModProjectile.js';
 import { hostileNPCs, strikeNPC } from './../../../Sticks/StickProjectile.js';
 import { sound, dust, light, buff } from './../../../Sticks/StickKit.js';
 import { drawFX, fxTexture, drawGlow, drawFlare, drawSmear, glow, sparkle, shakeAt } from './../../../Sticks/StickFX.js';
+import { explosionFlashesAt } from './../../../Explosion/ExplosionFlash.js';
+import { explosionEyePosition } from './../../../Explosion/ExplosionEyePosition.js';
+import { createExplosionCamera } from './../../../Explosion/ExplosionCamera.js';
+import { registerPlayerDrawLayer } from './../../../Systems/HookHub.js';
 import {
     CHANT_CUES,
     EXPLOSION_WIDE_MANA,
@@ -19,9 +23,7 @@ import {
     getExplosionElapsedSec,
     setExplosionHudChant,
     triggerExplosionHudShout,
-    triggerExplosionHudImpactFrame,
     triggerExplosionHudBoom,
-    triggerExplosionHudPulse,
     triggerExplosionHudToast,
     clearExplosionHudCast,
 } from './../../../Explosion/ExplosionSystem.js';
@@ -48,7 +50,7 @@ const S_GATHER     = 37.80; // Crimson-black singularity orb & crimson-rimmed be
 const S_PULSE_1    = 39.20; // First energy lock-on surge
 const S_PULSE_2    = 41.60; // Violent singularity implosion vacuum pull + S1 Ep2 mint-cyan contraction ring
 const S_SILENCE    = 43.80; // Exact 240ms anime vacuum silence -> Heavy-only 3-frame expanding centered Laser Flash!
-const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (1300-1500 AoE hit [100% Crit on Heavy!] + Spiky Burst + Dome + Pillar + Cap!)
+const S_DETONATE   = 44.05; // EXACT DETONATION PEAK (5000 base AoE hit [100% Crit on Heavy!] + Spiky Burst + Dome + Pillar + Cap!)
 const S_SURGE_1    = 45.60; // Secondary blast shockwave surge
 const S_SURGE_2    = 50.80; // Deep bass shockwave surge in aftermath
 const S_COLLAPSE   = 54.78; // Exact *THUD* peak -> faithful face-plant collapse + 1-min cooldown!
@@ -82,6 +84,9 @@ const CIRCLES = [
     { at: 19.15, yOff: 214, r: 96,  spd: -0.032, innerSpd:  0.046, bandSpd: -0.020, primary: 'inner', hasBand: false }, // Upper Tier
     { at: 24.65, yOff: 274, r: 68,  spd:  0.040, innerSpd: -0.058, bandSpd:  0.026, primary: 'outer', hasBand: true  }, // Zenith Crown
 ];
+// Slightly enlarge the visual spectacle without changing targeting or damage.
+const EXPLOSION_VISUAL_SCALE = 1.2;
+for (const circle of CIRCLES) circle.r *= EXPLOSION_VISUAL_SCALE;
 const ZENITH_YOFF = CIRCLES[CIRCLES.length - 1].yOff;
 
 const BLAST_RADIUS = 460;
@@ -89,7 +94,75 @@ const PILLAR_HALF_W = 175;
 const PILLAR_H = 760;
 
 const castStates = new Map(); // proj.whoAmI -> state
-registerExplosionCleanup(() => castStates.clear());
+// Match Archimatic's mobile camera path; GameZoomTarget changes a matrix but
+// does not reliably zoom the actual Unity world camera on Terraria Mobile.
+function explosionWorldCamera() {
+    try { const w = new NativeClass('', 'LocalUser').Active.WorldCameraSettings; if (w) return w; } catch (_) { }
+    try { return new NativeClass('', 'UserManagement').PrimaryPlayer.WorldCameraSettings; } catch (_) { return null; }
+}
+function explosionReadZoom() {
+    const w = explosionWorldCamera();
+    if (!w) return 0;
+    try { const z = Number(w.ZoomScale); if (z > 0) return z; } catch (_) { }
+    try { return Number(w.get_ZoomScale()) || 0; } catch (_) { return 0; }
+}
+function explosionWriteZoom(value) {
+    const w = explosionWorldCamera();
+    if (!w) return false;
+    try { w.ZoomScale = value; return true; } catch (_) { }
+    try { w.set_ZoomScale(value); return true; } catch (_) { return false; }
+}
+const explosionCamera = createExplosionCamera(explosionReadZoom, explosionWriteZoom);
+let explosionCameraHooked = false;
+function initExplosionCameraHook() {
+    if (explosionCameraHooked) return;
+    try {
+        Main['void DoDraw_UpdateCameraPosition()'].hook((original, ...args) => {
+            const result = original(...args);
+            explosionCamera.enforce();
+            return result;
+        });
+        explosionCameraHooked = true;
+    } catch (_) { } // AI updates still apply the zoom if the optional draw hook is unavailable.
+}
+registerExplosionCleanup(() => { explosionCamera.stop(); castStates.clear(); });
+
+// The projectile pass can be behind the player. Draw the eye only after player layers,
+// using the actual facing and whole-body rotation, so it stays on the face.
+let eyeOverlayInstalled = false;
+export function initExplosionEyeOverlay() {
+    if (eyeOverlayInstalled) return;
+    eyeOverlayInstalled = true;
+    initExplosionCameraHook();
+    registerPlayerDrawLayer((info) => {
+        try {
+            const player = info.drawPlayer;
+            if (!player || !player.active || player.dead || Number(info.shadow) > 0.01) return;
+            const pos = info.Position;
+            if (!pos || Math.hypot(Number(pos.X) - player.position.X, Number(pos.Y) - player.position.Y) > 120) return;
+            let st = null;
+            for (const [id, state] of castStates) {
+                const proj = Main.projectile[id];
+                if (proj && proj.active && proj.owner === player.whoAmI) { st = state; break; }
+            }
+            if (!st || st.phase !== 'cast' || st.settling || st.sec < 2.2 || st.sec >= S_DETONATE + 1.5) return;
+            const tex = fxTexture('ExplosionEyeFlare');
+            if (!tex) return;
+            const charge = Math.min(1, st.sec / S_DETONATE);
+            const base = st.sec < S_DETONATE ? 0.34 + charge * 0.62 : Math.max(0, 1 - (st.sec - S_DETONATE) / 1.5);
+            const boost = Math.min(1.6, base + st.eyeFlarePulse * 0.85);
+            if (boost <= 0.12) return;
+            const rotation = Number(player.fullRotation) || 0;
+            const eye = explosionEyePosition(Number(pos.X), Number(pos.Y), Number(player.width), Number(player.height),
+                Number(player.direction), Number(player.gravDir), rotation);
+            const scale = (0.14 + boost * 0.16) * (0.92 + Math.sin(st.ticks * 0.45) * 0.08);
+            drawFX(tex, eye.x, eye.y, addRGB(255, 48, 42, Math.min(1, boost)), rotation,
+                tex.Width * 0.5, tex.Height * 0.5, scale * 1.65, scale * 0.85);
+            drawFX(tex, eye.x, eye.y, addRGB(255, 240, 185, Math.min(1, boost * 0.92)), rotation,
+                tex.Width * 0.5, tex.Height * 0.5, scale * 0.85, scale * 0.55);
+        } catch (_) { }
+    });
+}
 
 // ---------------- Bulletproof Zero-Matrix TRUE-3D Horizontal Disc Sheet Renderer ----------------
 function drawSheet3D(tex, cols, rows, angleRad, periodRad, worldX, worldY, radius, col) {
@@ -550,11 +623,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
     }
 
     CanDamage() {
-        return false; // Detonation applies exact 1300-1500 AoE damage at S_DETONATE (44.05s)
+        return false; // Detonation applies 5000 base AoE damage at S_DETONATE (44.05s)
     }
 
     OnSpawn(proj) {
-        if (proj) castStates.delete(proj.whoAmI);
+        if (proj) { explosionCamera.stop(proj.whoAmI); castStates.delete(proj.whoAmI); }
     }
 
     commitCast(proj, player, st, requestedMode) {
@@ -593,6 +666,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         // Lock movement + hotbar immediately on cast start & mute BGM!
         beginExplosionCastLock(player, proj.whoAmI);
         if (proj.owner === Main.myPlayer) {
+            explosionCamera.start(proj.whoAmI);
             st.audioOk = playExplosionAudio();
             if (!st.audioOk) sound(SoundID.Item29, player.Center.X, player.Center.Y, 0.85, -0.3);
             if (downgraded) {
@@ -629,6 +703,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             nowGameTick < st.lastGameTick ||
             (nowGameTick - st.lastGameTick) > 120
         )) {
+            explosionCamera.stop(proj.whoAmI);
             castStates.delete(proj.whoAmI);
             st = null;
         }
@@ -804,6 +879,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
         // ---------------- INTERRUPT CHECK -> SMOOTH REVERSE-SPIN & SETTLE SEQUENCE ----------------
         if (!st.settling && !st.detonated && isExplosionInterrupted(proj.owner)) {
+            explosionCamera.stop(proj.whoAmI);
             st.settling = true;
             st.settleSec = 0;
             st.settleFootX = player.Center.X;
@@ -884,6 +960,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         }
 
         const sec = st.sec;
+        if (proj.owner === Main.myPlayer) explosionCamera.update(proj.whoAmI, sec);
         proj.timeLeft = Math.max(2, Math.ceil((S_END - sec) * 60) + 12);
 
         // Target area (st.tx, st.ty) stays strictly locked at the exact location shot on cast start!
@@ -1136,7 +1213,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             if (!st.pulse1 && sec >= S_PULSE_1) {
                 st.pulse1 = true;
                 if (proj.owner === Main.myPlayer) {
-                    triggerExplosionHudPulse(0.30, [255, 145, 48]);
                     shakeAt(st.tx, st.ty, 8, 20, Math.random() * Math.PI * 2, 10, -1);
                 }
                 if (Main.netMode !== 2) {
@@ -1146,7 +1222,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             if (!st.pulse2 && sec >= S_PULSE_2) {
                 st.pulse2 = true;
                 if (proj.owner === Main.myPlayer) {
-                    triggerExplosionHudPulse(0.42, [255, 205, 88]);
                     shakeAt(st.tx, st.ty, 12, 26, Math.PI * 0.5, 11, -1);
                     shakeAt(st.tx, st.ty, 9, 22, 0, 10, -1);
                 }
@@ -1277,13 +1352,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 shakeAt(st.tx, st.ty, 3.8 + gFrac * 8.2, 12, Math.random() * Math.PI * 2, 10, -1);
             }
 
-            // Exact 240ms anime vacuum silence -> Heavy-Only 3-Frame Expanding/Widening Centered Laser Flash (43.80s..44.04s)!
-            if (!st.silenced && sec >= S_SILENCE) {
-                st.silenced = true;
-                if (st.isHeavy && proj.owner === Main.myPlayer) {
-                    triggerExplosionHudImpactFrame(15);
-                }
-            }
+            // Heavy's pre-detonation flash is drawn in world space at the blast below.
+            if (!st.silenced && sec >= S_SILENCE) st.silenced = true;
         }
 
         // ---------------- PHASE 2: DETONATION AT 44.05s (EXPLOSION!!) ----------------
@@ -1338,7 +1408,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
             }
 
-            // MASSIVE EXPLOSION HIT: Exact 1300 - 1500 AoE damage (guaranteed 100% CRITICAL STRIKE on Heavy mode!)
+            // MASSIVE EXPLOSION HIT: 5000 base AoE damage (guaranteed 100% CRITICAL STRIKE on Heavy mode!)
             if (proj.owner === Main.myPlayer) {
                 const defMult = Main.masterMode ? 1.0 : (Main.expertMode ? 0.75 : 0.5);
                 for (const idx of hostileNPCs()) {
@@ -1352,7 +1422,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     if (!inDome && !inPillar) continue;
 
                     const defComp = Math.round(Math.max(0, Number(npc.defense) || 0) * defMult);
-                    const targetHit = 1340 + Math.floor(Math.random() * 121);
+                    const targetHit = 5000;
                     const hitDir = dx >= 0 ? 1 : -1;
                     try {
                         strikeNPC(player, npc, targetHit + defComp, 14, hitDir, st.isHeavy, st.isHeavy);
@@ -1380,7 +1450,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 if (proj.owner === Main.myPlayer) {
                     shakeAt(st.tx, st.ty, 18, 38, Math.PI * 0.5, 10, -1);
                     shakeAt(st.tx, st.ty, 14, 34, 0, 8.5, -1);
-                    triggerExplosionHudPulse(0.34, [255, 130, 42]);
                 }
                 if (Main.netMode !== 2) {
                     for (let k = 0; k < 16; k++) {
@@ -1397,7 +1466,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 if (proj.owner === Main.myPlayer) {
                     shakeAt(st.tx, st.ty, 14, 30, Math.PI * 0.5, 9, -1);
                     shakeAt(st.tx, st.ty, 10, 26, 0, 8, -1);
-                    triggerExplosionHudPulse(0.26, [255, 96, 36]);
                 }
             }
 
@@ -1603,19 +1671,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const rot = st.ticks * 0.02 + 0.35;
                     drawFX(texStar, tipX, tipY, addRGB(255, 48, 72, 0.92), rot, texStar.Width * 0.5, texStar.Height * 0.5, ss * 1.35, ss * 1.35);
                     drawFX(texStar, tipX, tipY, addRGB(255, 250, 232, 0.96), rot, texStar.Width * 0.5, texStar.Height * 0.5, ss * 0.88, ss * 0.88);
-                }
-            }
-
-            // Iconic Anime Crimson Demon Glowing Red Eye Glint on the Player's Face!
-            if (texEye && sec >= 2.2 && sec < S_DETONATE + 1.5) {
-                const baseEye = sec < S_DETONATE ? (0.34 + charge * 0.62) : Math.max(0, 1 - (sec - S_DETONATE) / 1.5);
-                const eyeBoost = Math.min(1.6, baseEye + st.eyeFlarePulse * 0.85);
-                if (eyeBoost > 0.12) {
-                    const eyeX = player.Center.X + dir * 5.0 + st.bodyLean * 10;
-                    const eyeY = player.position.Y + 12.0;
-                    const sc = (0.14 + eyeBoost * 0.16) * (0.92 + Math.sin(st.ticks * 0.45) * 0.08);
-                    drawFX(texEye, eyeX, eyeY, addRGB(255, 48, 42, Math.min(1, eyeBoost)), 0, texEye.Width * 0.5, texEye.Height * 0.5, sc * 1.65, sc * 0.85);
-                    drawFX(texEye, eyeX, eyeY, addRGB(255, 240, 185, Math.min(1, eyeBoost * 0.92)), 0, texEye.Width * 0.5, texEye.Height * 0.5, sc * 0.85, sc * 0.55);
                 }
             }
 
@@ -1827,8 +1882,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const grow = Math.min(1, pSec / 0.40);
                 const easeGrow = 1 - Math.pow(1 - grow, 3);
                 const pFade = pSec < 6.8 ? 1.0 : Math.max(0, 1 - (pSec - 6.8) / 4.7);
-                const pH = 150 + easeGrow * 530 + Math.min(90, pSec * 10);
-                const pW = (210 * easeGrow + 54) * (1 - Math.max(0, (pSec - 5.0) / 10.0) * 0.42) * (0.94 + Math.sin(st.ticks * 0.55) * 0.06);
+                const pH = (150 + easeGrow * 530 + Math.min(90, pSec * 10)) * EXPLOSION_VISUAL_SCALE;
+                const pW = (210 * easeGrow + 54) * (1 - Math.max(0, (pSec - 5.0) / 10.0) * 0.42) * (0.94 + Math.sin(st.ticks * 0.55) * 0.06) * EXPLOSION_VISUAL_SCALE;
 
                 drawFX(texPillar, st.tx, st.ty - pH * 0.46, glow(255, 88, 22, 0.94 * pFade), 0,
                     texPillar.Width * 0.5, texPillar.Height * 0.5, (pW * 1.48) / texPillar.Width, pH / texPillar.Height);
@@ -1853,8 +1908,8 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const su = bSec / 1.45;
                 const sGrow = 1 - Math.pow(1 - Math.min(1, bSec / 0.22), 3);
                 const sFade = bSec < 0.35 ? 1.0 : Math.max(0, 1 - (bSec - 0.35) / 1.10);
-                const sw = (260 + sGrow * 460 + su * 80) / texSpiky.Width;
-                const sh = (220 + sGrow * 360 + su * 60) / texSpiky.Height;
+                const sw = (260 + sGrow * 460 + su * 80) * EXPLOSION_VISUAL_SCALE / texSpiky.Width;
+                const sh = (220 + sGrow * 360 + su * 60) * EXPLOSION_VISUAL_SCALE / texSpiky.Height;
                 drawFX(texSpiky, st.tx, st.ty + 18, pmTint(255, 255, 255, sFade), 0,
                     texSpiky.Width * 0.5, texSpiky.Height * 0.88, sw, sh);
                 drawFX(texSpiky, st.tx, st.ty + 18, addRGB(255, 224, 120, 0.55 * sFade), 0,
@@ -1864,7 +1919,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const du = bSec / 2.65;
                 const dGrow = 1 - Math.pow(1 - Math.min(1, bSec / 0.36), 3);
                 const dFade = bSec < 0.80 ? 1.0 : Math.max(0, 1 - (bSec - 0.80) / 1.85);
-                const domeDiam = (170 + dGrow * 530 + du * 95);
+                const domeDiam = (170 + dGrow * 530 + du * 95) * EXPLOSION_VISUAL_SCALE;
                 const ds = domeDiam / texDome.Width;
                 drawFX(texDome, st.tx, st.ty - domeDiam * 0.24, pmTint(255, 255, 255, 0.96 * dFade), 0,
                     texDome.Width * 0.5, texDome.Height * 0.5, ds, ds * 0.94);
@@ -1875,7 +1930,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const domeGrow = Math.min(1, bSec / 0.45);
                 const domeEase = 1 - Math.pow(1 - domeGrow, 3);
                 const domeFade = bSec < 2.8 ? 1.0 : Math.max(0, 1 - (bSec - 2.8) / 5.0);
-                const domeR = 110 + domeEase * 265;
+                const domeR = (110 + domeEase * 265) * EXPLOSION_VISUAL_SCALE;
                 drawGlow(st.tx, st.ty - 36, domeR * 1.25, glow(255, 76, 20, 0.84 * domeFade));
                 drawGlow(st.tx, st.ty - 36, domeR * 0.86, glow(255, 212, 88, 0.94 * domeFade));
                 drawGlow(st.tx, st.ty - 36, domeR * 0.52, glow(255, 255, 236, domeFade));
@@ -1888,7 +1943,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const rFade = u < 0.08 ? (u / 0.08) : Math.max(0, 1 - (u - 0.08) / 0.92);
 
                 const lowY = st.ty - 175 - ease * 105;
-                const lowR = 135 + ease * 205 + u * 70;
+                const lowR = (135 + ease * 205 + u * 70) * EXPLOSION_VISUAL_SCALE;
                 drawSheet3D(texSmoke3D, 4, 2, st.ticks * 0.012, PERIOD_360, st.tx, lowY, lowR, pmTint(255, 236, 208, 0.92 * rFade));
                 drawSheet3D(texSmoke3D, 4, 2, -st.ticks * 0.016, PERIOD_360, st.tx, lowY, lowR * 1.05, addRGB(255, 162, 68, 0.55 * rFade));
 
@@ -1897,7 +1952,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const e2 = 1 - Math.pow(1 - Math.min(1, u2 * 2.8), 3);
                     const f2 = u2 < 0.08 ? (u2 / 0.08) : Math.max(0, 1 - (u2 - 0.08) / 0.92);
                     const hiY = st.ty - 265 - e2 * 135;
-                    const hiR = 98 + e2 * 155 + u2 * 52;
+                    const hiR = (98 + e2 * 155 + u2 * 52) * EXPLOSION_VISUAL_SCALE;
                     drawSheet3D(texSmoke3D, 4, 2, -st.ticks * 0.015 + 1.2, PERIOD_360, st.tx, hiY, hiR, pmTint(255, 240, 218, 0.88 * f2));
                     drawSheet3D(texSmoke3D, 4, 2, st.ticks * 0.020 + 2.4, PERIOD_360, st.tx, hiY, hiR * 1.04, addRGB(255, 178, 78, 0.48 * f2));
                 }
@@ -1916,7 +1971,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 const bloom = 1 - Math.pow(1 - Math.min(1, u * 3.6), 3);
                 const capFade = u < 0.05 ? (u / 0.05) : (u < 0.68 ? 1.0 : Math.max(0, 1 - (u - 0.68) / 0.32));
                 const capY = st.ty - 210 - bloom * 235 - u * 48;
-                const capW = 240 + bloom * 425 + u * 90;
+                const capW = (240 + bloom * 425 + u * 90) * EXPLOSION_VISUAL_SCALE;
                 const capH = capW * 0.74;
 
                 const cool = Math.max(0, Math.min(1, (u - 0.44) / 0.56));
@@ -1941,7 +1996,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                     const wu = wdt / 1.45;
                     const ease = 1 - Math.pow(1 - wu, 3);
                     const wFade = Math.max(0, 1 - wu);
-                    const rad = 85 + ease * (w === 0 ? 450 : w === 1 ? 375 : 325);
+                    const rad = (85 + ease * (w === 0 ? 450 : w === 1 ? 375 : 325)) * EXPLOSION_VISUAL_SCALE;
                     drawSheet3D(texShock3D, 4, 2, w * 1.7 + wu * 1.8, PERIOD_360, st.tx, st.ty + 2, rad,
                         addRGB(255, w === 0 ? 228 : 155, w === 0 ? 120 : 52, 0.98 * wFade));
                 }
@@ -1987,6 +2042,38 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                         texEye.Width * 0.5, texEye.Height * 0.5, es * 2.8, es * 0.95);
                 }
                 drawFlare(st.tx, st.ty - 52, 5.2 * flFade + 1.5, glow(255, 248, 200, flFade), 0);
+            }
+        }
+
+        // Flashes belong to the locked blast position, never the screen/player center.
+        if (!settling) {
+            const cues = explosionFlashesAt(sec, st.isHeavy, {
+                shout: S_SHOUT, pulse1: S_PULSE_1, pulse2: S_PULSE_2,
+                silence: S_SILENCE, detonate: S_DETONATE, surge1: S_SURGE_1, surge2: S_SURGE_2,
+            });
+            for (const f of cues) {
+                const x = st.tx, y = st.ty - 52;
+                drawGlow(x, y, f.radius, glow(255, f.green, f.blue, f.alpha * 0.65));
+                drawFlare(x, y, f.size, glow(255, f.green, f.blue, f.alpha), 0);
+                if (f.laser && texGlow) {
+                    drawFX(texGlow, x, y, addRGB(255, 120, 44, f.alpha), 0,
+                        texGlow.Width * 0.5, texGlow.Height * 0.5,
+                        f.radius * 4 / texGlow.Width, f.radius * 0.22 / texGlow.Height);
+                    drawFX(texGlow, x, y, addRGB(255, 247, 205, f.alpha), 0,
+                        texGlow.Width * 0.5, texGlow.Height * 0.5,
+                        f.radius * 3.4 / texGlow.Width, f.radius * 0.07 / texGlow.Height);
+                }
+            }
+            // Each secondary fireball gets its own brief flash at its own position.
+            if (sec >= S_DETONATE) {
+                const bSec = sec - S_DETONATE;
+                for (const b of st.perimBursts) {
+                    const age = bSec - b.delaySec;
+                    if (age < 0 || age >= 0.25) continue;
+                    const fade = 1 - age / 0.25;
+                    drawGlow(b.x, b.y, 80 * b.scale, glow(255, 188, 92, fade * 0.75));
+                    drawFlare(b.x, b.y, b.scale * 0.7, glow(255, 235, 170, fade), 0);
+                }
             }
         }
 
@@ -2056,6 +2143,7 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
     }
 
     OnKill(proj) {
+        explosionCamera.stop(proj.whoAmI);
         const st = castStates.get(proj.whoAmI);
         castStates.delete(proj.whoAmI);
         clearActiveExplosionProj(proj.owner, proj.whoAmI);

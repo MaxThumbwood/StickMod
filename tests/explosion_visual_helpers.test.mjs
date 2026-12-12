@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { explosionEyePosition } from '../Modified/1.mod/Content/Explosion/ExplosionEyePosition.js';
+import { explosionFlashesAt } from '../Modified/1.mod/Content/Explosion/ExplosionFlash.js';
+assert.deepEqual(explosionEyePosition(100,200,20,40,1,1,0),{x:115,y:212});
+assert.deepEqual(explosionEyePosition(100,200,20,40,-1,1,0),{x:105,y:212});
+assert.deepEqual(explosionEyePosition(100,200,20,40,1,-1,0),{x:115,y:228});
+const eye=explosionEyePosition(100,200,20,40,1,1,Math.PI/2); assert.ok(Math.abs(eye.x-118)<1e-9 && Math.abs(eye.y-225)<1e-9);
+const t={shout:35.85,pulse1:39.2,pulse2:41.6,silence:43.8,detonate:44.05,surge1:45.6,surge2:50.8};
+assert.deepEqual(explosionFlashesAt(0,true,t),[]);assert.equal(explosionFlashesAt(t.detonate,true,t).length,1);assert.equal(explosionFlashesAt(43.9,true,t)[0].laser,true);assert.deepEqual(explosionFlashesAt(43.9,false,t),[]);
+console.log('Eye-position and explosion-flash tests passed');
