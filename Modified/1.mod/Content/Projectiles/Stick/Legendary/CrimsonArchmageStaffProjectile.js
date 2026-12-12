@@ -6,6 +6,7 @@ import { drawFX, fxTexture, drawGlow, drawFlare, drawSmear, glow, sparkle, shake
 import { explosionFlashesAt } from './../../../Explosion/ExplosionFlash.js';
 import { explosionEyePosition } from './../../../Explosion/ExplosionEyePosition.js';
 import { createExplosionCamera } from './../../../Explosion/ExplosionCamera.js';
+import { abyssPhases, abyssParticlePoint } from './../../../Explosion/ExplosionAbyss.js';
 import { registerPlayerDrawLayer } from './../../../Systems/HookHub.js';
 import {
     CHANT_CUES,
@@ -296,9 +297,7 @@ function drawLaunchBeam(x0, y0, x1, y1, alpha = 1, pulse = 1) {
 // Perf budget (mobile): every sprite crosses the JS <-> C# bridge several times, so pools are kept small and
 // every particle is drawn with ONE sprite (aura/rim/core layers are pre-baked into the PNGs instead of stacked passes).
 const MAX_EMBERS = 64;   // was 190
-const MAX_RIBBONS = 6;   // was 14
 const MAX_SPARKLES = 28; // was 72
-const RIBBON_SEGS = 11;  // was 28 segments x 3 passes per ribbon
 
 // ---- Per-frame fast draw path: screenPosition / spriteBatch / SpriteEffects read ONCE per PreDraw ----
 const FD = { ready: false, broken: false, sb: null, spX: 0, spY: 0, none: 0 };
@@ -359,46 +358,6 @@ function spawnEmber(st, x, y, vx, vy, life, size, kind, r = 255, g = 185, b = 72
     st.embers.push({ x, y, px: x, py: y, vx, vy, life, maxLife: life, size, kind, r, g, b });
 }
 
-// Where a ribbon converges RIGHT NOW (spell core for target ribbons, caster's chest for caster ribbons)
-function ribbonGoal(st, toTarget, sec, playerCenter, settling) {
-    if (toTarget) return { X: st.tx, Y: getSpellCoreY(st, sec) };
-    if (settling) return { X: st.settleFootX, Y: st.settleFootY - 24 };
-    return { X: playerCenter.X, Y: playerCenter.Y - 8 };
-}
-
-// Heavy-only continuous black-hole suction ribbon: spawns from nothing in the outer area (fade-in),
-// curves & stretches taut inward all the way into the black hole, thinning progressively toward center!
-function spawnAbyssRibbon(st, toTarget, buildFrac, sec, playerCenter) {
-    // Never pop a live ribbon to make room (that would make it vanish mid-flight) -> just skip this spawn
-    if (st.abyssRibbons.length >= MAX_RIBBONS) return;
-    const goal = ribbonGoal(st, toTarget, sec, playerCenter, false);
-    const baseAngle = Math.random() * Math.PI * 2;
-    const swirlDir = Math.random() < 0.5 ? 1 : -1;
-    const rOuter = toTarget ? (310 + Math.random() * 175) : (190 + Math.random() * 115);
-    const ySquash = toTarget ? (0.62 + Math.random() * 0.18) : (0.66 + Math.random() * 0.16);
-    const curveTwist = (0.75 + Math.random() * 0.72) * (0.92 + buildFrac * 0.28);
-    const baseW = (toTarget ? (24 + Math.random() * 11) : (14 + Math.random() * 6)) * (0.88 + buildFrac * 0.24);
-    const dur = (toTarget ? (1.25 + Math.random() * 0.65) : (1.00 + Math.random() * 0.48)) * (1.0 - buildFrac * 0.22);
-    st.abyssRibbons.push({
-        baseAngle,
-        swirlDir,
-        rOuter,
-        rInner: 4,
-        ySquash,
-        curveTwist,
-        baseW,
-        dur,
-        age: 0,
-        toTarget,
-        // Each ribbon owns its convergence anchor and glides it smoothly -> never teleports when a new ring
-        // opens or when the Singularity (black hole) appears at S_GATHER.
-        gx: goal.X,
-        gy: goal.Y,
-        wavePhase: Math.random() * Math.PI * 2,
-        waveAmp: 12 + Math.random() * 12,
-    });
-}
-
 function smoothstep01(u) {
     const t = Math.max(0, Math.min(1, u));
     return t * t * (3 - 2 * t);
@@ -430,64 +389,100 @@ function easedLevel(sec, levels, rampSec = 0.5) {
     return v;
 }
 
-// 1-pass seamless black-hole suction ribbon renderer. ExplosionRibbonSeg.png (128x64) has the cobalt-indigo
-// aura, electric cyan rim AND the solid pitch-black core pre-baked (premultiplied) -> 1 draw per segment
-// instead of 3, with identical blended output.
-function drawAbyssalRibbons(st, settling, settleFade, texRibbon) {
-    if (!texRibbon || !st.abyssRibbons || st.abyssRibbons.length === 0) return;
-    const SEGS = RIBBON_SEGS;
-    const tw = texRibbon.Width;
-    const th = texRibbon.Height;
-    // 10% linear end-join feathers -> 0.05/0.90 overlap yields zero stripes at any alpha!
-    const org = originFor('ribbonSeg', tw * 0.05, th * 0.5);
-    const segSpan = tw * 0.90;
-    const bandK = 2.10 / th; // texture height covers the full aura band (2.1x the ribbon core width)
-    const settleK = settling ? Math.max(0.10, settleFade) : 1;
-
-    for (let i = 0; i < st.abyssRibbons.length; i++) {
-        const r = st.abyssRibbons[i];
-        const p = Math.max(0, Math.min(1, r.age / r.dur));
-        // Long black-hole spaghettification: leading tip shoots straight into the core while tail fades in from outer air!
-        const headF = Math.min(1, Math.pow(p / 0.46, 0.78));
-        const tailF = p > 0.30 ? Math.pow((p - 0.30) / 0.70, 1.35) : 0;
-        if (headF - tailF < 0.025) continue;
-
-        const lifeEnv = Math.min(1, p / 0.14) * Math.min(1, (1 - p) / 0.14) * settleK;
-        if (lifeEnv < 0.02) continue;
-
-        const gx = r.gx, gy = r.gy;
-        let ax = 0, ay = 0, aAl = 0, aW = 0;
-        for (let k = 0; k <= SEGS; k++) {
-            const u = k / SEGS;
-            const f = tailF + (headF - tailF) * u; // 0 = outer gathering area, 1 = dead center of attack
-            const rad = r.rInner + (r.rOuter - r.rInner) * Math.pow(1 - f, 1.25);
-            const ang = r.baseAngle + r.swirlDir * r.curveTwist * Math.pow(f, 1.25);
-            const flutter = Math.sin(f * 5.2 + r.wavePhase) * r.waveAmp * Math.pow(1 - f, 1.50) * Math.sin(u * Math.PI);
-            const cosA = Math.cos(ang), sinA = Math.sin(ang);
-            const x = gx + cosA * rad - sinA * flutter;
-            const y = gy + sinA * rad * r.ySquash + cosA * flutter * 0.55;
-
-            // Fade in smoothly from NOTHING in the outer gathering area (f = 0 -> 0.34), staying bold into the core!
-            const outerFadeIn = Math.pow(Math.min(1, f / 0.34), 1.35);
-            const tailSoft = Math.min(1, u / 0.18);
-            const tipSoft = headF < 0.96 ? Math.min(1, (1 - u) / 0.10) : 1;
-            const alpha = outerFadeIn * tailSoft * tipSoft * lifeEnv;
-
-            // Broad flowing ribbon in outer air -> stretches razor-thin straight into the center of the attack!
-            const thinToCenter = Math.pow(Math.max(0.04, 1 - f * 0.94), 1.28);
-            const width = Math.max(1.1, r.baseW * thinToCenter * (0.45 + 0.55 * Math.min(1, u / 0.22)));
-
-            if (k > 0) {
-                const dx = x - ax, dy = y - ay;
-                const sl = Math.hypot(dx, dy);
-                const al = (aAl + alpha) * 0.5;
-                if (sl >= 0.5 && al >= 0.012) {
-                    const w = (aW + width) * 0.5;
-                    fastDraw(texRibbon, ax, ay, whiteTint(al), Math.atan2(dy, dx), org, sl / segSpan, w * bandK);
-                }
+// A bounded set of small animated streaks follows invisible twisted 3D guides.
+// Each particle is drawn once; the depth split brackets the spell-circle pass.
+const ABYSS_SHADES = [[28, 105, 230], [35, 155, 255], [105, 220, 255]];
+const abyssTintCache = [[], [], []];
+const abyssGlowCache = [];
+function abyssWhiteGlow(strength) {
+    const q = Math.max(0, Math.min(16, Math.round(strength * 16)));
+    if (!abyssGlowCache[q]) {
+        const v = Math.round(255 * q / 16);
+        abyssGlowCache[q] = Color.new(v, v, v, 0);
+    }
+    return abyssGlowCache[q];
+}
+function abyssTint(shade, strength) {
+    const q = Math.max(0, Math.min(16, Math.round(strength * 16)));
+    let c = abyssTintCache[shade][q];
+    if (!c) {
+        const rgb = ABYSS_SHADES[shade];
+        c = glow(rgb[0], rgb[1], rgb[2], q / 16);
+        abyssTintCache[shade][q] = c;
+    }
+    return c;
+}
+function drawAbyssParticles(st, sec, settling, settleFade, textures, star, tipX, tipY, dir, front) {
+    const tex = textures[0];
+    const phase = abyssPhases(sec);
+    const fade = settling ? settleFade : 1;
+    const org = originFor('abyssSmearLeft', 0, tex.Height * 0.5);
+    for (const kind of ['fan', 'orbit']) {
+        const count = kind === 'fan' ? 5 : 3;
+        const strength = (kind === 'fan' ? phase.fan : phase.vortex) * fade;
+        if (strength < 0.02) continue;
+        for (let i = 0; i < count; i++) for (let strand = 0; strand < 4; strand++) {
+            const shade = strand % 3;
+            for (let k = 0; k < 8; k++) {
+                // Unequal particle spacing and speeds avoid a rigid dashed line.
+                const speed = (kind === 'fan' ? -0.12 : -0.10) * (0.82 + 0.09 * ((k + strand) % 4));
+                const v = Math.max(0.04, Math.min(0.96, (strand + 0.5) / 4 + 0.07 * Math.sin(sec * 1.1 + k * 2.4 + i)));
+                const raw = k / 8 + strand * 0.137 + i * 0.071 + 0.026 * Math.sin(k * 5.1 + i * 1.3) + sec * speed;
+                const u = raw - Math.floor(raw);
+                const end = Math.min(0.999, u + 0.105 + 0.040 * (0.5 + 0.5 * Math.sin(k * 1.7 + strand)));
+                if (end - u < 0.002) continue;
+                const a = abyssParticlePoint(kind, i, u, sec, v, tipX, tipY, st.tx, st.ty, dir);
+                const b = abyssParticlePoint(kind, i, end, sec, v, tipX, tipY, st.tx, st.ty, dir);
+                if (((a.z + b.z) * 0.5 < 0) !== front) continue;
+                const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+                if (len < 0.5) continue;
+                const pulse = 0.52 + 0.48 * (0.5 + 0.5 * Math.sin(sec * 3.4 + u * 24 + i * 2 + strand));
+                const edge = Math.min(1, u * 9) * Math.min(1, (1 - u) * 10);
+                const intensity = strength * pulse * edge * (front ? 1 : 0.72);
+                // A translucent indigo body and electric edges are baked into
+                // each individual particle, preserving their varied material.
+                const trail = textures[shade] || tex;
+                // Half the motes use additive glints; the rest retain their
+                // translucent dark body. No extra sprites or blend-state reset.
+                const tint = (strand & 1) ? abyssWhiteGlow(intensity) : whiteTint(intensity);
+                fastDraw(trail, a.x, a.y, tint, Math.atan2(dy, dx), org,
+                    len / trail.Width, (strand === 0 ? 24 : (strand === 1 ? 30 : (strand === 2 ? 18 : 26))) / trail.Height);
             }
-            ax = x; ay = y; aAl = alpha; aW = width;
         }
+    }
+    // Fine cyan motes drift inward along the fan paths; no extra solid surface.
+    if (star && phase.fan * fade > 0.02) {
+        const starOrg = originFor('abyssStar', star.Width * 0.5, star.Height * 0.5);
+        for (let i = 0; i < 10; i++) {
+            const raw = i / 10 - sec * (0.08 + (i % 3) * 0.01);
+            const u = raw - Math.floor(raw);
+            const p = abyssParticlePoint('fan', i % 5, u, sec, 0.15 + 0.7 * ((i * 37) % 100) / 100,
+                tipX, tipY, st.tx, st.ty, dir);
+            if ((p.z < 0) !== front) continue;
+            const twinkle = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(sec * 4.2 + i * 1.9))) * Math.min(1, u * 8);
+            const size = (i % 3 === 0 ? 6 : 3) / star.Width;
+            fastDraw(star, p.x, p.y, abyssTint(2, phase.fan * fade * twinkle), 0, starOrg, size, size);
+        }
+    }
+    // A few glinting points travel through the vortex, also depth-split.
+    if (star && phase.vortex * fade > 0.02) {
+        const starOrg = originFor('abyssStar', star.Width * 0.5, star.Height * 0.5);
+        for (let i = 0; i < 12; i++) {
+            const raw = i / 12 - sec * 0.08;
+            const u = raw - Math.floor(raw);
+            const p = abyssParticlePoint('orbit', i % 3, u, sec, ((i * 37) % 100) / 100,
+                tipX, tipY, st.tx, st.ty, dir);
+            if ((p.z < 0) !== front) continue;
+            const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(sec * 5 + i * 2.2));
+            const size = (i % 4 === 0 ? 7 : 4) / star.Width;
+            fastDraw(star, p.x, p.y, abyssTint(2, phase.vortex * fade * twinkle), 0, starOrg, size, size);
+        }
+    }
+    if (front && phase.galaxy * fade > 0.02) {
+        const a = phase.galaxy * fade;
+        drawGlow(st.tx, st.ty - 255, 65, glow(48, 102, 255, a * 0.45));
+        drawGlow(st.tx, st.ty - 255, 20, glow(255, 221, 156, a * 0.70));
+        drawFlare(st.tx, st.ty - 255, 0.38, glow(255, 235, 193, a * 0.70), sec * 0.25);
     }
 }
 
@@ -554,30 +549,6 @@ function stepAllParticles(st, sec, playerCenter, settling) {
         }
         p.x += p.vx;
         p.y += p.vy;
-    }
-
-    // 2. Step Heavy-Only Black-Hole Suction Abyssal Ribbons (accelerating inward suction -> gentle reverse unwind on interrupt!)
-    const ribs = st.abyssRibbons;
-    const dt = 1 / 60;
-    if (ribs.length > 0) {
-        const tGoal = ribbonGoal(st, true, sec, playerCenter, settling);
-        const cGoal = ribbonGoal(st, false, sec, playerCenter, settling);
-        for (let i = ribs.length - 1; i >= 0; i--) {
-            const r = ribs[i];
-            // Glide the ribbon's own anchor toward its goal (critically smooth, never a jump/teleport)
-            const goal = r.toTarget ? tGoal : cGoal;
-            r.gx += (goal.X - r.gx) * 0.16;
-            r.gy += (goal.Y - r.gy) * 0.16;
-            if (settling) {
-                // Reverse unwind gently outward back into nothing!
-                r.age -= dt * 0.52;
-                if (r.age <= 0) ribs.splice(i, 1);
-            } else {
-                const pullMult = imploding ? 1.85 : (sec >= S_GATHER ? 1.35 : 1.0);
-                r.age += dt * pullMult;
-                if (r.age >= r.dur) ribs.splice(i, 1);
-            }
-        }
     }
 
     // 3. Step Kazunori Ozawa Prismatic 4-Point Cross-Star Sparkles
@@ -764,7 +735,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 audioOk: false,
                 perimBursts: [],
                 embers: [],
-                abyssRibbons: [],
                 sparkles: [],
                 ringBursts: [],
                 bolts: [],
@@ -1233,19 +1203,6 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
 
             // ---------------- KAZUNORI OZAWA SEASON 1 + MOVIE GATHERING PARTICLES ----------------
             if (Main.netMode !== 2) {
-                // 1. Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (reduced count, smooth anchor, zero teleport!)
-                if (st.isHeavy && sec >= 0.40) {
-                    const ribEvery = sec >= 24.65 ? 14 : (sec >= 9.15 ? 18 : 22);
-                    if (st.ticks % ribEvery === 0) {
-                        if (sec >= 2.85) {
-                            spawnAbyssRibbon(st, true, buildFrac, sec, c);
-                            if (Math.random() < 0.22) spawnAbyssRibbon(st, false, buildFrac, sec, c);
-                        } else {
-                            spawnAbyssRibbon(st, false, buildFrac, sec, c);
-                        }
-                    }
-                }
-
                 // 2. Inward Air / Wind Convergence Speed-Streaks rushing from across the area!
                 if (sec >= 1.2 && st.ticks % (sec >= 24.65 ? 5 : 8) === 0) {
                     const toTarget = sec >= 2.85 && Math.random() < 0.58;
@@ -1543,13 +1500,14 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
         const texDome    = fxTexture('ExplosionDome');
         const texSpiky   = fxTexture('ExplosionSpikyBurst');
         const texSing    = fxTexture('ExplosionSingularity');
-        const texRibbon  = fxTexture('ExplosionRibbonSeg');
         const texStar    = fxTexture('ExplosionPrismaticStar');
         const texPillar  = fxTexture('ExplosionPillar');
         const texEye     = fxTexture('ExplosionEyeFlare');
         const texRays    = fxTexture('ExplosionGodRays');
         const texGlow    = fxTexture('Glow');
         const texSmear   = fxTexture('SmearBar');
+        const abyssFallback = fxTexture('AbyssParticleStreak') || texSmear;
+        const texAbyss = [fxTexture('AbyssFlow0') || abyssFallback, fxTexture('AbyssFlow1') || abyssFallback, fxTexture('AbyssFlow2') || abyssFallback];
 
         // Pre-cast Stick Charge / Heavy Twirl preview (before releasing to lock target & start the Explosion chant!)
         if (st.phase === 'charge' || st.phase === 'twirl') {
@@ -1688,6 +1646,13 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
             }
         }
 
+        // Far abyss particles first: the target circles occlude this pass.
+        if (st.isHeavy && texAbyss[0] && sec < S_DETONATE) {
+            const tipX = c.X + Math.cos(proj.rotation) * TIP_DIST;
+            const tipY = c.Y + Math.sin(proj.rotation) * TIP_DIST;
+            drawAbyssParticles(st, sec, settling, settleFade, texAbyss, texStar, tipX, tipY, dir, false);
+        }
+
         // 2. THE 5 STACKED TRUE-3D HORIZONTAL ROTATING KONOSUBA MAGIC CIRCLES (Chant -> Beam Slam -> Implosion / Smooth Reverse Settle!)
         if (sec < S_DETONATE + 0.35 || settling) {
             const conv = (!settling && sec >= S_PULSE_2) ? Math.min(1, (sec - S_PULSE_2) / (S_DETONATE - S_PULSE_2)) : 0;
@@ -1785,9 +1750,11 @@ export class CrimsonArchmageStaffProjectile extends ModProjectile {
                 }
             }
 
-            // Heavy-Only Continuous Black-Hole Suction Abyssal Ribbons (1-pass baked sprite; zero teleport!)
-            if (st.isHeavy && texRibbon && st.abyssRibbons.length > 0 && sec < S_DETONATE) {
-                drawAbyssalRibbons(st, settling, settleFade, texRibbon);
+            // Near particles overlay the circles; the far pass was drawn before them.
+            if (st.isHeavy && texAbyss[0] && sec < S_DETONATE) {
+                const abyssTipX = c.X + Math.cos(proj.rotation) * TIP_DIST;
+                const abyssTipY = c.Y + Math.sin(proj.rotation) * TIP_DIST;
+                drawAbyssParticles(st, sec, settling, settleFade, texAbyss, texStar, abyssTipX, abyssTipY, dir, true);
                 if (sec >= 2.85 && sec < S_GATHER && postFade > 0.01) {
                     const coreY = getSpellCoreY(st, sec);
                     const coreR = (26 + Math.min(1, sec / S_GATHER) * 28) * postFade;
